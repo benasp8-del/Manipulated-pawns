@@ -9,6 +9,8 @@
   const squareControls = new Map();
   const experimental = $('experimental-reader'), direction = $('training-orientation'), file = $('training-image');
   const transfer = $('analysis-transfer'), transferStatus = $('transfer-status');
+  const transferStart = $('transfer-start-position'), transferSubmit = transfer.querySelector('[type="submit"]');
+  const [startPlacement, startTurn, , startEnPassant, startHalfmove, startFullmove] = new global.Chess().fen().split(' ');
   let approvedPlacement = '';
   let localImage = null, busy = false, revision = 0, queued = false, reviewBlocked = false;
   let positionKey = '', pendingPositionKey = '', pendingPositionFrames = 0, correctionPositionKey = '';
@@ -92,7 +94,8 @@
       ? global.PositionRules.placementOf(effective) : null;
     approvedPlacement = placement?.valid ? placement.placement : '';
     transfer.hidden = false;
-    transfer.querySelector('button').disabled = !approvedPlacement;
+    transferSubmit.disabled = !approvedPlacement;
+    transferStart.disabled = approvedPlacement !== startPlacement;
     if (!approvedPlacement) transferStatus.textContent = 'Bekräfta eller rätta alla upptagna och osäkra rutor innan du överför ställningen.';
     return checked;
   }
@@ -252,14 +255,26 @@
     if (latestSquares.length) renderSquares(latestSquares);
   }
   list.addEventListener('change', event => { const select = event.target.closest('select[data-square]'); if (select) recordCorrection(select); });
+  transferStart.addEventListener('click', () => {
+    if (approvedPlacement !== startPlacement) return;
+    const fields = transfer.elements;
+    fields.turn.value = startTurn;
+    fields.enPassant.value = startEnPassant;
+    fields.halfmove.value = startHalfmove;
+    fields.fullmove.value = startFullmove;
+    for (const right of fields.castling) right.checked = true;
+    transferStatus.dataset.kind = 'success';
+    transferStatus.textContent = 'Startställningens FEN-uppgifter är ifyllda.';
+  });
   transfer.addEventListener('submit', event => {
     event.preventDefault();
     try {
       if (!approvedPlacement) throw new Error('Brädet måste vara granskat och godkänt.');
       if (!ack.checked) throw new Error('Bekräfta träningsanvändningen ovan.');
       const options = new FormData(transfer);
-      const fields = ['turn', 'castling', 'enPassant', 'halfmove', 'fullmove'].map(field => options.get(field).trim());
-      const fen = [approvedPlacement, ...fields].join(' ');
+      const castling = options.getAll('castling').join('') || '-';
+      const fen = [approvedPlacement, options.get('turn'), castling, options.get('enPassant').trim(),
+        options.get('halfmove'), options.get('fullmove')].join(' ');
       global.PositionRules.readAnalysis(fen);
       global.openTrainingPosition(fen);
     } catch (error) {

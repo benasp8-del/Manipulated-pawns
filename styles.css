@@ -34,6 +34,25 @@
 #analysis-transfer input[type="number"] {
   width: 7em;
 }
+.castling-rights {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.castling-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.castling-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.castling-options input {
+  accent-color: var(--accent);
+}
 .analysis-layout > * {
   min-width: 0;
   overflow-wrap: anywhere;

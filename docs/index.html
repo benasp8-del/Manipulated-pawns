@@ -102,12 +102,24 @@
             <p class="scan-caveat">Välj sida vid draget. Ange kända FEN-uppgifter. Standardvärdena skapar en ny träningsställning utan rockadrätt eller en passant och med räknarna 0 och 1.</p>
             <div class="reader-controls">
               <label>Sida vid draget <select class="secondary-button" name="turn" required><option value="">Välj</option><option value="w">Vit</option><option value="b">Svart</option></select></label>
-              <label>Rockadrättigheter <input class="secondary-button" name="castling" value="-" maxlength="4" size="5" required></label>
               <label>En passant <input class="secondary-button" name="enPassant" value="-" maxlength="2" size="4" required></label>
               <label>Halvdrag <input class="secondary-button" name="halfmove" type="number" min="0" step="1" value="0" required></label>
               <label>Dragnummer <input class="secondary-button" name="fullmove" type="number" min="1" step="1" value="1" required></label>
             </div>
-            <button type="submit" class="primary-button">Öppna i träningsanalys</button>
+            <fieldset class="castling-rights">
+              <legend>Rockadrättigheter (Castling rights)</legend>
+              <div class="castling-options">
+                <label><input type="checkbox" name="castling" value="K"> Vit kort</label>
+                <label><input type="checkbox" name="castling" value="Q"> Vit lång</label>
+                <label><input type="checkbox" name="castling" value="k"> Svart kort</label>
+                <label><input type="checkbox" name="castling" value="q"> Svart lång</label>
+              </div>
+            </fieldset>
+            <p class="scan-caveat">Använd startställningsknappen endast före första draget. Den blir tillgänglig när alla pjäser har granskats och står på sina startrutor.</p>
+            <div class="reader-controls">
+              <button type="button" class="secondary-button" id="transfer-start-position" disabled>Fyll i startställning</button>
+              <button type="submit" class="primary-button">Öppna i träningsanalys</button>
+            </div>
             <p id="transfer-status" class="reader-status" role="status"></p>
           </form>
           <section class="scan-results" aria-labelledby="scan-title"><div class="scan-heading"><div><p class="eyebrow">AVLÄSNING</p><h2 id="scan-title">Position på skärmen</h2></div><span class="scan-confidence" id="scan-confidence">Inte startad</span></div><div class="scan-summary" id="scan-summary">När en delad skärm är aktiv visas här om brädet hittas, dess orientering och pjäskandidater.</div><p class="reader-status" id="rule-status" role="status" aria-live="polite">Regelkontroll väntar på en identifierad position.</p><ul class="piece-readout" id="piece-readout" aria-live="polite"></ul><p class="scan-caveat">M visar mallmatchning och G skillnaden mot näst bästa klass. De är bildpoäng, inte sannolikheter. T visar bakgrundsmatch för tom ruta. Osäkra rutor förblir markerade tills de säkras eller korrigeras manuellt. chess.js kontrollerar kungar och lagliga drag.</p></section>
