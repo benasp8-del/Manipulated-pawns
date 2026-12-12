@@ -81,18 +81,22 @@ export async function analyze(image, coarse, templates, manual, inspectCrop) {
   const lowResolution = Math.min(geometry.x.spacing, geometry.y.spacing) < 48;
   for (const [i, { cell }] of occupied.entries()) {
     const scores = logits.subarray(i*12, i*12+12);
+    const template = cell.piece;
+    cell.templatePiece = template;
+    cell.uncertain = true;
+    if (scores.length !== labels.length || !scores.every(Number.isFinite)) {
+      cell.piece = null;
+      cell.cnnMissing = true;
+      continue;
+    }
     const maximum = Math.max(...scores);
     const cnn = labels[scores.indexOf(maximum)];
-    const template = cell.piece;
     const agreement = template?.color === cnn.color && template.type === cnn.type;
     cell.cnnScore = 1 / scores.reduce((sum, score) => sum + Math.exp(score-maximum), 0);
-    cell.templatePiece = template;
     cell.agreement = agreement;
     cell.piece = cnn;
-    // In this experimental mode every occupied square requires manual review.
-    cell.uncertain = true;
   }
   return { squares, geometry, orientation, experimental: true, blocked: false,
     warning: lowResolution ? 'Låg upplösning. Kontrollera alla förslag manuellt.' :
-      'CNN ger förslag. Bekräfta eller rätta varje upptagen ruta manuellt.' };
+      'Granska CNN:s förslag och korrigera fel innan du bekräftar hela brädet.' };
 }

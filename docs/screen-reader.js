@@ -59,6 +59,7 @@
       ' · Bildpoäng M ' + score(cell.matchScore) + ' · Marginal G ' + score(cell.marginScore) +
       ' · Upptagenhet ' + score(cell.sample?.occupancy) +
       (cell.cnnScore == null ? '' : ' · CNN ' + score(cell.cnnScore) + ' · Mall: ' + label(cell.templatePiece)) +
+      (cell.cnnMissing ? ' · CNN saknar giltigt resultat.' : '') +
       '. Poängen är inte sannolikheter.';
     if (document.activeElement !== picker) picker.value = corrections.get(selectedSquare) || 'auto';
   }
@@ -94,6 +95,7 @@
       button.dataset.rank = index % 8 === 0 ? cell.square[1] : '';
       button.dataset.color = (cell.square.charCodeAt(0) + Number(cell.square[1])) % 2 ? 'light' : 'dark';
       button.toggleAttribute('data-uncertain', weak);
+      button.toggleAttribute('data-missing', !corrected && cell.occupied && !cell.piece);
       button.toggleAttribute('data-corrected', corrected);
       button.toggleAttribute('data-unconfirmed', !frozen && !corrected && cell.occupied);
       button.setAttribute('aria-label', cell.square + ', ' + (options.find(([key]) => key === value)?.[1] || value) +
@@ -111,7 +113,9 @@
         global.PositionRules.validateVision(effective);
     rulesStatus.textContent = checked.message;
     rulesStatus.dataset.kind = checked.valid ? 'success' : 'warning';
-    summary.textContent = effective.filter(cell => cell.occupied).length + ' upptäckta/valda pjäser.';
+    const missing = effective.filter(cell => cell.occupied && !cell.piece).length;
+    summary.textContent = effective.filter(cell => cell.occupied).length + ' upptäckta/valda pjäser.' +
+      (missing ? ' ' + missing + ' upptagna rutor saknar förslag och behöver korrigeras manuellt.' : '');
     const reliable = experimental.checked || (lastBoard?.score >= 34 && lastBoard.orientationConfidence >= .5);
     confirmBoard.disabled = !reliable || reviewBlocked || Boolean(pendingPositionKey);
     return checked;
@@ -136,6 +140,11 @@
     const reviewed = effectiveCells(latestSquares).map(cell => ({
       ...cell, uncertain: cell.occupied && !cell.piece
     }));
+    if (reviewed.some(cell => cell.uncertain)) {
+      rulesStatus.textContent = 'Korrigera upptagna rutor med frågetecken innan du bekräftar.';
+      rulesStatus.dataset.kind = 'error';
+      return;
+    }
     const result = global.PositionRules.placementOf(reviewed);
     if (!result.valid) {
       rulesStatus.textContent = result.message;
