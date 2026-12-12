@@ -79,6 +79,11 @@
     renderRoute(route);
   }
 
+  window.openTrainingPosition = fen => {
+    window.loadTrainingFen(fen);
+    navigate('training');
+  };
+
   document.addEventListener('click', event => {
     const routeControl = event.target.closest('[data-route]');
     if (routeControl) {

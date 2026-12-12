@@ -10,7 +10,7 @@
     }));
     return map;
   }
-  function validate(cells) {
+  function placementOf(cells) {
     if (!Array.isArray(cells) || cells.length !== 64) return { valid: false, message: 'Ogiltig ställning: brädet måste innehålla exakt 64 rutor.' };
     const seen = new Set();
     for (const cell of cells) {
@@ -40,10 +40,55 @@
       if (empty) row += empty;
       fenRows.push(row);
     }
-    let parsed;
-    try { parsed = new global.Chess(fenRows.join('/') + ' w - - 0 1'); }
+    return { valid: true, placement: fenRows.join('/') };
+  }
+  function readAnalysis(fen) {
+    const fields = fen.trim().split(/\s+/);
+    if (fields.length !== 6 || !/^(?:-|K?Q?k?q?)$/.test(fields[2]) ||
+        !/^\d+$/.test(fields[4]) || !/^[1-9]\d*$/.test(fields[5]) ||
+        !fields.slice(4).every(n => Number.isSafeInteger(Number(n)))) {
+      throw new Error('Ange alla sex FEN-fält med giltiga rockadrättigheter och dragräknare.');
+    }
+    const position = new global.Chess(fields.join(' '));
+    const pieces = position.board().flat().filter(Boolean);
+    for (const color of ['w', 'b']) {
+      if (pieces.filter(p => p.color === color).length > 16 ||
+          pieces.filter(p => p.color === color && p.type === 'p').length > 8) {
+        throw new Error('En färg har för många pjäser eller bönder.');
+      }
+    }
+    const waiting = position.turn() === 'w' ? 'b' : 'w';
+    const king = pieces.find(p => p.type === 'k' && p.color === waiting);
+    if (position.isAttacked(king.square, position.turn())) {
+      throw new Error('Kungen för sidan som inte är vid draget står i schack.');
+    }
+    for (const [right, rook, color, home] of [
+      ['K', 'h1', 'w', 'e1'], ['Q', 'a1', 'w', 'e1'],
+      ['k', 'h8', 'b', 'e8'], ['q', 'a8', 'b', 'e8'],
+    ]) {
+      if (fields[2].includes(right) && (position.get(home)?.type !== 'k' ||
+          position.get(home)?.color !== color || position.get(rook)?.type !== 'r' ||
+          position.get(rook)?.color !== color)) {
+        throw new Error('Rockadrätt ' + right + ' kräver rätt kung och torn på sina startrutor.');
+      }
+    }
+    if (fields[3] !== '-') {
+      const file = fields[3][0], white = position.turn() === 'w';
+      const pawn = position.get(file + (white ? '5' : '4'));
+      if (position.get(fields[3]) || position.get(file + (white ? '7' : '2')) ||
+          pawn?.type !== 'p' || pawn.color !== waiting || Number(fields[4]) !== 0) {
+        throw new Error('En passant kräver ett möjligt föregående dubbelt bondedrag och halvdragsräknare 0.');
+      }
+    }
+    return position;
+  }
+  function validate(cells) {
+    const result = placementOf(cells);
+    if (!result.valid) return result;
+    try { new global.Chess(result.placement + ' w - - 0 1'); }
     catch (error) { return { valid: false, message: 'Schackreglerna avvisar positionen: ' + error.message }; }
     if (!game) return { valid: true, message: 'Kungar kontrollerade. Kalibrera startställningen för att kontrollera drag.' };
+    const pieces = cells.filter(cell => cell.piece);
     const observed = new Map(pieces.map(cell => [cell.square, cell.piece.color + '-' + cell.piece.type]));
     if (sameMap(observed, boardMap(game))) return { valid: true, message: 'Positionen stämmer med senast godkända drag.' + checkMessage(game), fen: game.fen() };
     const legal = game.moves({ verbose: true });
@@ -103,5 +148,5 @@
   function checkMessage(position) { return position.isCheck() ? ' ' + (position.turn() === 'w' ? 'Vit' : 'Svart') + ' står i schack.' : ''; }
   function resetStart() { game = new global.Chess(); }
   function legalMoves() { return game ? game.moves({ verbose: true }) : []; }
-  global.PositionRules = { validate, validateVision, resetStart, legalMoves };
+  global.PositionRules = { validate, validateVision, placementOf, readAnalysis, resetStart, legalMoves };
 }(window));

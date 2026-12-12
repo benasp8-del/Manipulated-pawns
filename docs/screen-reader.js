@@ -8,6 +8,8 @@
   let stream = null, timer = 0, lastImage = null, lastBoard = null, templates = loadTemplates(), corrections = new Map(), latestSquares = [];
   const squareControls = new Map();
   const experimental = $('experimental-reader'), direction = $('training-orientation'), file = $('training-image');
+  const transfer = $('analysis-transfer'), transferStatus = $('transfer-status');
+  let approvedPlacement = '';
   let localImage = null, busy = false, revision = 0, queued = false, reviewBlocked = false;
   let positionKey = '', pendingPositionKey = '', pendingPositionFrames = 0, correctionPositionKey = '';
   const codes = { wk: ['white', 'king'], wq: ['white', 'queen'], wr: ['white', 'rook'], wb: ['white', 'bishop'], wn: ['white', 'knight'], wp: ['white', 'pawn'], bk: ['black', 'king'], bq: ['black', 'queen'], br: ['black', 'rook'], bb: ['black', 'bishop'], bn: ['black', 'knight'], bp: ['black', 'pawn'] };
@@ -66,7 +68,7 @@
       }
       select.dataset.square = cell.square; select.setAttribute('aria-label', cell.square + (weak ? ', avläsningen är osäker' : ''));
       if (document.activeElement !== select) select.value = value;
-      confirm.hidden = !experimental.checked || !cell.occupied || manual || !cell.piece || reviewBlocked;
+      confirm.hidden = !cell.occupied || manual || !cell.piece || reviewBlocked;
       if (weak) li.dataset.uncertain = 'true'; else delete li.dataset.uncertain;
       li.toggleAttribute('data-corrected', manual);
     }
@@ -82,6 +84,16 @@
         global.PositionRules.validateVision(effective);
     rulesStatus.textContent = checked.message;
     rulesStatus.dataset.kind = missing || !checked.valid ? 'warning' : 'success';
+    const reliable = experimental.checked || (lastBoard?.score >= 34 && lastBoard.orientationConfidence >= .5);
+    const manuallyReviewed = squares.every(cell => !cell.occupied || corrections.has(cell.square));
+    const stable = !pendingPositionKey || (!experimental.checked && pendingPositionFrames >= 2 &&
+      correctionPositionKey === signature(squares, lastBoard.orientation));
+    const placement = reliable && !reviewBlocked && !missing && stable && manuallyReviewed
+      ? global.PositionRules.placementOf(effective) : null;
+    approvedPlacement = placement?.valid ? placement.placement : '';
+    transfer.hidden = false;
+    transfer.querySelector('button').disabled = !approvedPlacement;
+    if (!approvedPlacement) transferStatus.textContent = 'Bekräfta eller rätta alla upptagna och osäkra rutor innan du överför ställningen.';
     return checked;
   }
   function optionsLabel(piece) {
@@ -150,6 +162,7 @@
         }
         renderSquares(latestSquares);
       } else {
+        approvedPlacement = ''; transfer.hidden = true;
         squareControls.clear(); list.replaceChildren();
         summary.textContent = result.warning;
         rulesStatus.textContent = 'Ingen position kan godkännas.';
@@ -158,6 +171,7 @@
       say(result.warning, 'warning');
     } catch (error) {
       if (current === revision) {
+        approvedPlacement = ''; transfer.hidden = true;
         latestSquares = []; reviewBlocked = true; squareControls.clear(); list.replaceChildren();
         rulesStatus.textContent = 'Ingen position kan godkännas.';
         say('Experimentell avläsning misslyckades: ' + error.message, 'error');
@@ -177,7 +191,7 @@
     const ratio = Math.min(1, 480 / w); small.width = Math.max(1, Math.round(w * ratio)); small.height = Math.max(1, Math.round(h * ratio)); sctx.drawImage(video, 0, 0, small.width, small.height);
     const image = sctx.getImageData(0, 0, small.width, small.height), board = global.BoardVision.detectBoard(image);
     lastImage = image; lastBoard = board; controls();
-    if (!board) { latestSquares = []; confidence.textContent = 'Osäker'; summary.textContent = 'Inget tydligt 8×8-bräde hittades. Dela en större vy med så lite annat rutmönster som möjligt.'; rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.'; say('Skärmen delas. Letar efter ett tydligt schackbräde …', 'warning'); }
+    if (!board) { approvedPlacement = ''; transfer.hidden = true; latestSquares = []; confidence.textContent = 'Osäker'; summary.textContent = 'Inget tydligt 8×8-bräde hittades. Dela en större vy med så lite annat rutmönster som möjligt.'; rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.'; say('Skärmen delas. Letar efter ett tydligt schackbräde …', 'warning'); }
     else {
       const squares = global.BoardVision.analyzeSquares(image, board, templates);
       const changedPosition = observePosition(squares, board.orientation); latestSquares = squares;
@@ -223,6 +237,7 @@
     catch (error) { if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; controls(); say(error.name === 'NotAllowedError' ? 'Skärmdelningen avbröts eller nekades.' : 'Kunde inte starta skärmdelning: ' + (error.message || error.name), 'warning'); }
   }
   function resetReview() {
+    approvedPlacement = ''; transfer.hidden = true; transfer.reset(); transferStatus.textContent = '';
     revision++; queued = false; reviewBlocked = false; latestSquares = [];
     corrections.clear(); correctionPositionKey = ''; positionKey = ''; pendingPositionKey = ''; pendingPositionFrames = 0;
     squareControls.clear(); list.replaceChildren();
@@ -230,11 +245,28 @@
   }
   function stopShare() { if (timer) global.clearTimeout(timer); timer = 0; if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; localImage?.close(); localImage = null; direction.value = ''; file.value = ''; lastImage = null; lastBoard = null; resetReview(); document.querySelectorAll('input[name="player-side"]').forEach(input => { input.checked = false; }); ack.checked = false; video.srcObject = null; preview.hidden = true; controls(); if (status.dataset.kind !== 'error') say('Skärmdelningen är stoppad. Välj färg igen för en ny analys.'); }
   function recordCorrection(select) {
+    const observed = lastBoard && latestSquares.length ? signature(latestSquares, lastBoard.orientation) : '';
+    if (pendingPositionKey && correctionPositionKey !== observed) corrections.clear();
     if (select.value === 'auto') corrections.delete(select.dataset.square); else corrections.set(select.dataset.square, select.value);
-    if (lastBoard && latestSquares.length) correctionPositionKey = signature(latestSquares, lastBoard.orientation);
+    if (observed) correctionPositionKey = observed;
     if (latestSquares.length) renderSquares(latestSquares);
   }
   list.addEventListener('change', event => { const select = event.target.closest('select[data-square]'); if (select) recordCorrection(select); });
+  transfer.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      if (!approvedPlacement) throw new Error('Brädet måste vara granskat och godkänt.');
+      if (!ack.checked) throw new Error('Bekräfta träningsanvändningen ovan.');
+      const options = new FormData(transfer);
+      const fields = ['turn', 'castling', 'enPassant', 'halfmove', 'fullmove'].map(field => options.get(field).trim());
+      const fen = [approvedPlacement, ...fields].join(' ');
+      global.PositionRules.readAnalysis(fen);
+      global.openTrainingPosition(fen);
+    } catch (error) {
+      transferStatus.dataset.kind = 'error';
+      transferStatus.textContent = 'Ställningen kunde inte överföras. ' + error.message;
+    }
+  });
   start.addEventListener('click', startShare); stop.addEventListener('click', stopShare); ack.addEventListener('change', controls); calibrate.addEventListener('click', calibrateStart); clearCalibration.addEventListener('click', clearTemplates); reread.addEventListener('click', rereadNow);
   document.querySelectorAll('input[name="player-side"]').forEach(input => input.addEventListener('change', controls));
   experimental.addEventListener('change', () => {

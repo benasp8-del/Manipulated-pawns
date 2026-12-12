@@ -49,7 +49,7 @@
   }
   async function analyze(fen, options = {}) {
     let position;
-    try { position = new global.Chess(fen); }
+    try { position = global.PositionRules.readAnalysis(fen); }
     catch (error) { throw new Error('Ogiltig FEN skickades inte till Stockfish: ' + error.message); }
     const pieces = position.board().flat().filter(Boolean), kings = { w: 0, b: 0 };
     pieces.filter(piece => piece.type === 'k').forEach(piece => kings[piece.color]++);
@@ -81,7 +81,7 @@
   const PIECES_SV = { p: 'bonde', n: 'springare', b: 'löpare', r: 'torn', q: 'dam', k: 'kung' };
   function node(tag, className, text) { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; }
   function setStatus(text, kind = 'info') { status.textContent = text; status.dataset.kind = kind; }
-  function readPosition(fen = fenInput.value.trim()) { return new global.Chess(fen); }
+  function readPosition(fen = fenInput.value.trim()) { return global.PositionRules.readAnalysis(fen); }
   function renderBoard(game) {
     boardEl.replaceChildren();
     const rows = game.board();
@@ -172,14 +172,30 @@
     try { renderBoard(readPosition()); setStatus('FEN godkänd av chess.js. Redo för lokal Stockfish-analys.'); return true; }
     catch (error) { boardEl.replaceChildren(); setStatus('Ogiltig FEN: ' + error.message, 'error'); return false; }
   }
-  startButton.addEventListener('click', () => { fenInput.value = START_FEN; previewPosition(); clearOutput(); });
-  fenInput.addEventListener('input', () => {
-    previewPosition();
+  let positionRevision = 0, analyzing = false, positionValid = false;
+  function updateButtons() {
+    runButton.disabled = analyzing || !positionValid;
+  }
+  function updatePosition() {
+    positionRevision++;
+    positionValid = previewPosition();
+    version.textContent = global.StockfishEngine.name;
     clearOutput();
-  });
+    updateButtons();
+  }
+  global.loadTrainingFen = fen => {
+    readPosition(fen);
+    fenInput.value = fen;
+    updatePosition();
+    setStatus('Granskad träningsställning överförd. Starta analysen när du är redo.', 'success');
+  };
+  startButton.addEventListener('click', () => { fenInput.value = START_FEN; updatePosition(); });
+  fenInput.addEventListener('input', updatePosition);
   runButton.addEventListener('click', async () => {
+    if (analyzing) return;
+    const revision = positionRevision, fen = fenInput.value.trim().replace(/\s+/g, ' ');
     let game;
-    try { game = readPosition(); renderBoard(game); }
+    try { game = readPosition(fen); renderBoard(game); }
     catch (error) { setStatus('Ogiltig FEN: ' + error.message, 'error'); return; }
     if (game.isCheckmate()) {
       const matedSide = game.turn() === 'w' ? 'vit' : 'svart';
@@ -194,15 +210,18 @@
       clearOutput('Ställningen är patt. Det finns inget lagligt drag att analysera.');
       return;
     }
-    runButton.disabled = true; startButton.disabled = true; version.textContent = 'Stockfish startar…';
+    analyzing = true; updateButtons(); version.textContent = 'Stockfish startar…';
     setStatus('Laddar och startar den lokala WebAssembly-motorn. Första starten hämtar cirka 1,8 MB från projektmappen.');
     clearOutput('Analyserar ställningen…');
     try {
-      const result = await global.StockfishEngine.analyze(fenInput.value.trim(), { depth: 14, multiPv: 3 });
+      const result = await global.StockfishEngine.analyze(fen, { depth: 14, multiPv: 3 });
+      if (revision !== positionRevision) return;
       version.textContent = result.engineName; setStatus('Analys klar. UCI-bästa drag: ' + result.bestmove + '. Resultaten kommer från Stockfish.', 'success');
-      appendResult(fenInput.value.trim(), result);
-    } catch (error) { version.textContent = 'Motorfel'; setStatus('Kunde inte analysera: ' + error.message, 'error'); clearOutput('Kontrollera att vendor/stockfish-filerna finns och att sidan körs via localhost eller HTTPS.'); }
-    finally { runButton.disabled = false; startButton.disabled = false; }
+      appendResult(fen, result);
+    } catch (error) {
+      if (revision !== positionRevision) return;
+      version.textContent = 'Motorfel'; setStatus('Kunde inte analysera: ' + error.message, 'error'); clearOutput('Kontrollera att vendor/stockfish-filerna finns och att sidan körs via localhost eller HTTPS.');
+    } finally { analyzing = false; updateButtons(); }
   });
-  previewPosition();
+  updatePosition();
 }(window));

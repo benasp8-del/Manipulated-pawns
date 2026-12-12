@@ -43,7 +43,7 @@ Brädletaren söker ett 8×8-rutmönster, uppskattar orientering och jämför lo
 
 Träningsanalysen använder den lokalt paketerade Stockfish.js 19.0.2 lite single-threaded WebAssembly-motorn. `serve-local.js` är en inbyggd, beroendefri Node.js-server med korrekt `application/wasm`-typ. Se `STOCKFISH_NOTICES.md` och `vendor/stockfish/COPYING.txt` för licens och källor.
 
-Igenkänningen är fortfarande en prototyp: kalibrera först och använd samma bräd- och pjäsutseende under partiet. Automatisk orientering och klassificering kan misslyckas med teman, animationer, markeringar eller skymda rutor. Granska korrigeringarna; osäkra rutor godkänns inte tyst. Stockfish är tills vidare separat från skärmläsningen och testas med FEN på träningssidan. Djupare spelarförklaringar och separat popup är framtida steg.
+Automatisk orientering och klassificering kan missa pjäser vid exempelvis animationer, markeringar eller skymda rutor. Bekräfta eller rätta varje upptagen och osäker ruta, välj vem som är vid draget och ange kända FEN-uppgifter. Välj **Öppna i träningsanalys** för att överföra en fryst ställning och avsluta skärmdelningen. Starta sedan Stockfish manuellt. FEN kan också redigeras direkt på träningssidan. Standardvärdena vid överföring ger en ny träningsställning utan rockadrätt eller en passant och med halvdrags- och hel­dragsräknarna 0 och 1.
 
 ## Regressionstest
 

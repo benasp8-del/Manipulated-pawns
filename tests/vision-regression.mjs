@@ -148,3 +148,24 @@ for (const [label, fen, moves, flag] of [
   console.log('chess.js specialdrag (' + label + '): PASS');
 }
 console.log('Regelkontroll: start och lagliga drag godkända; omöjligt drag avvisat.');
+const approved = tracker.placementOf(rulesCells(new Chess()));
+if (approved.placement !== new Chess().fen().split(' ')[0] || tracker.placementOf(uncertainE4).valid) {
+  throw new Error('Placering för träningsanalys måste vara komplett och säker.');
+}
+const analysisFen = '4k3/8/8/3pP3/8/8/8/R3K2R w KQ d6 0 42';
+const analysisPosition = tracker.readAnalysis(analysisFen);
+if (analysisPosition.fen({ forceEnpassantSquare: true }) !== analysisFen ||
+    !analysisPosition.moves().includes('exd6') || !analysisPosition.moves().includes('O-O')) {
+  throw new Error('Fenfält för träningsanalys ändrades eller tappade ett lagligt drag.');
+}
+for (const fen of [
+  analysisFen.replace('d6 0', 'd6 2'),
+  analysisFen.replace('d6', 'c6'),
+  analysisFen.replace('KQ', 'KQk'),
+  '7k/6Q1/6K1/8/8/8/8/8 w - - 0 1',
+]) {
+  let rejected = false;
+  try { tracker.readAnalysis(fen); } catch { rejected = true; }
+  if (!rejected) throw new Error('Ogiltig tränings-FEN godkändes.');
+}
+console.log('Tränings-FEN: placering, rockad, en passant och dragräknare kontrollerade.');

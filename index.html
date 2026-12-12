@@ -85,7 +85,7 @@
           <p class="reader-intro">Välj färg och dela ett webbläsarfönster eller en flik med en avslutad ställning. Bilden analyseras lokalt i din webbläsare.</p>
           <div class="fairplay-notice"><strong>Fair play:</strong> använd bara efter att ett parti mot en person har avslutats, eller mot dator. Dela inte ett pågående parti mot en annan person.</div>
           <fieldset class="side-picker"><legend>Vilken färg spelar du?</legend><label class="side-choice"><input type="radio" name="player-side" value="white"><span class="side-piece white-piece" aria-hidden="true">♙</span><span>Vit</span></label><label class="side-choice"><input type="radio" name="player-side" value="black"><span class="side-piece black-piece" aria-hidden="true">♟</span><span>Svart</span></label></fieldset>
-          <label class="fairplay-check"><input id="fairplay-confirm" type="checkbox"><span>Jag delar en avslutad analysställning eller ett parti mot dator.</span></label>
+          <label class="fairplay-check"><input id="fairplay-confirm" type="checkbox"><span>Jag använder en träningsställning, ett avslutat parti eller ett parti mot dator.</span></label>
           <label class="fairplay-check"><input id="experimental-reader" type="checkbox"> Experimentell avläsning med CNN för schackträning</label>
           <div id="experimental-controls" hidden>
             <label for="training-orientation">Brädets riktning</label>
@@ -97,6 +97,19 @@
           <div class="reader-calibration"><button class="secondary-button" id="calibrate-start" type="button" disabled>Kalibrera från startställning</button><button class="secondary-button" id="clear-calibration" type="button" disabled>Rensa kalibrering</button><button class="secondary-button" id="redo-scan" type="button" disabled>Läs av igen</button><span id="calibration-state" role="status">Ingen pjässtil kalibrerad</span></div>
           <p class="reader-status" id="reader-status" role="status" aria-live="polite">Välj Vit eller Svart och bekräfta användningen för att börja.</p>
           <div class="reader-preview" id="reader-preview" hidden><canvas id="screen-canvas" aria-label="Förhandsvisning av delad skärm med markerat schackbräde"></canvas><video id="shared-screen" autoplay muted playsinline></video></div>
+          <form id="analysis-transfer" class="scan-results" hidden>
+            <h2>Överför granskad ställning</h2>
+            <p class="scan-caveat">Välj sida vid draget. Ange kända FEN-uppgifter. Standardvärdena skapar en ny träningsställning utan rockadrätt eller en passant och med räknarna 0 och 1.</p>
+            <div class="reader-controls">
+              <label>Sida vid draget <select class="secondary-button" name="turn" required><option value="">Välj</option><option value="w">Vit</option><option value="b">Svart</option></select></label>
+              <label>Rockadrättigheter <input class="secondary-button" name="castling" value="-" maxlength="4" size="5" required></label>
+              <label>En passant <input class="secondary-button" name="enPassant" value="-" maxlength="2" size="4" required></label>
+              <label>Halvdrag <input class="secondary-button" name="halfmove" type="number" min="0" step="1" value="0" required></label>
+              <label>Dragnummer <input class="secondary-button" name="fullmove" type="number" min="1" step="1" value="1" required></label>
+            </div>
+            <button type="submit" class="primary-button">Öppna i träningsanalys</button>
+            <p id="transfer-status" class="reader-status" role="status"></p>
+          </form>
           <section class="scan-results" aria-labelledby="scan-title"><div class="scan-heading"><div><p class="eyebrow">AVLÄSNING</p><h2 id="scan-title">Position på skärmen</h2></div><span class="scan-confidence" id="scan-confidence">Inte startad</span></div><div class="scan-summary" id="scan-summary">När en delad skärm är aktiv visas här om brädet hittas, dess orientering och pjäskandidater.</div><p class="reader-status" id="rule-status" role="status" aria-live="polite">Regelkontroll väntar på en identifierad position.</p><ul class="piece-readout" id="piece-readout" aria-live="polite"></ul><p class="scan-caveat">M visar mallmatchning och G skillnaden mot näst bästa klass. De är bildpoäng, inte sannolikheter. T visar bakgrundsmatch för tom ruta. Osäkra rutor förblir markerade tills de säkras eller korrigeras manuellt. chess.js kontrollerar kungar och lagliga drag.</p></section>
         </div>
       </section>
