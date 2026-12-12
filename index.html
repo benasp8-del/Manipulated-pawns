@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101510">
+  <meta name="description" content="Manipulated Pawns — ett lugnt och fokuserat utrymme för schackträning.">
+  <title>Manipulated Pawns — Schackanalys</title>
+  <link rel="icon" type="image/svg+xml" href="knight-favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app-loader.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Huvudmeny">
+      <a class="brand" href="#hem" data-route="home" aria-label="Manipulated Pawns, startsida">
+        <span class="brand-mark"><img src="assets/logo.png/Minimalistiskt schackmärke med riddare.png" alt=""></span>
+        <span class="brand-name">Manipulated<br><strong>Pawns</strong></span>
+      </a>
+      <p class="menu-label">ARBETSYTA</p>
+      <nav class="main-nav" aria-label="Huvudmeny">
+        <a class="nav-link active" href="#hem" data-route="home" aria-current="page"><span>⌂</span> Översikt</a>
+        <a class="nav-link" href="#traning" data-route="training"><span>♟</span> Träningsanalys <span class="nav-arrow">↗</span></a>
+        <a class="nav-link" href="#screen-reading" data-route="reader"><span>▧</span> Skärmläsning <span class="soon-tag">NY</span></a>
+        <a class="nav-link" href="#manipulated-gpt" data-route="gpt"><span>♞</span> Manipulated GPT <span class="soon-tag">SENARE</span></a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-note"><span class="status-dot"></span><span>Din träning, i din takt.</span></div>
+        <a class="nav-link settings-link" href="#installningar" data-route="settings"><span>⚙</span> Inställningar</a>
+        <div class="version">GRUNDVERSION <span>·</span> 0.1</div>
+      </div>
+    </aside>
+
+    <main id="hem" class="main-content">
+      <section class="view home-view" data-view="home">
+        <header class="topbar">
+          <div class="mobile-brand"><img src="assets/logo.png/Minimalistiskt schackmärke med riddare.png" alt=""> MANIPULATED PAWNS</div>
+          <span class="topbar-context">SCHACKANALYS <span class="crumb">/</span> ÖVERSIKT</span>
+          <div class="local-badge"><span class="status-dot"></span> Redo att börja</div>
+        </header>
+        <nav class="mobile-nav" aria-label="Huvudmeny">
+          <a href="#hem" data-route="home" aria-current="page">Översikt</a>
+          <a href="#traning" data-route="training">Träning</a>
+          <a href="#screen-reading" data-route="reader">Skärmläsning</a>
+          <a href="#manipulated-gpt" data-route="gpt">Manipulated GPT</a>
+          <a href="#installningar" data-route="settings">Inställningar</a>
+        </nav>
+
+        <section class="welcome-section" aria-labelledby="welcome-title">
+          <p class="eyebrow"><span class="eyebrow-line"></span> VÄLKOMMEN TILL DIN ANALYSBRÄDA</p>
+          <h1 id="welcome-title">Tänk ett drag<br><span>längre.</span></h1>
+          <p class="intro">Läs av en avslutad schackställning och bygg förståelse för dina partier. Börja med skärmläsningen.</p>
+          <a class="primary-button" href="#screen-reading" data-route="reader"><span class="button-icon">▣</span> Starta skärmläsning <span class="button-arrow">→</span></a>
+          <div class="hero-decoration" aria-hidden="true"><div class="decor-ring ring-one"></div><div class="decor-ring ring-two"></div><span class="hero-knight">♞</span><span class="hero-coordinate coord-a">A</span><span class="hero-coordinate coord-eight">8</span><span class="hero-coordinate coord-h">H</span></div>
+        </section>
+
+        <section class="section-block" aria-labelledby="workspace-title">
+          <div class="section-heading"><div><p class="eyebrow">VÄLJ DIN NÄSTA VÄG</p><h2 id="workspace-title">Din arbetsyta</h2></div><span class="section-count">01 — 03</span></div>
+          <div class="feature-grid">
+            <a class="feature-card training-card" href="#traning" data-route="training">
+              <div class="card-top"><span class="card-icon" aria-hidden="true">♟</span><span class="card-index">01</span></div>
+              <div class="card-copy"><span class="card-kicker">FÖRSTA STEGET</span><h3>Träningsanalys</h3><p>Utforska dina beslut och hitta lärdomar i varje parti.</p></div>
+              <div class="card-footer"><span>Öppna träningsyta</span><span class="round-arrow" aria-hidden="true">↗</span></div>
+            </a>
+            <a class="feature-card reader-card" href="#screen-reading" data-route="reader">
+  <div class="card-top"><span class="card-icon" aria-hidden="true">▧</span><span class="card-index">02</span></div>
+  <div class="card-copy"><span class="card-kicker">HUVUDFUNKTION</span><h3>Skärmläsning</h3><p>Dela en avslutad schackställning och se om bräde och pjäser kan läsas av.</p></div>
+  <div class="card-footer"><span>Öppna skärmläsning</span><span class="round-arrow" aria-hidden="true">↗</span></div>
+</a>
+            <a class="feature-card settings-card" href="#installningar" data-route="settings">
+              <div class="card-top"><span class="card-icon settings-icon" aria-hidden="true">⚙</span><span class="card-index">03</span></div>
+              <div class="card-copy"><span class="card-kicker">GÖR DET TILL DITT</span><h3>Inställningar</h3><p>Välj hur gränssnittet ska kännas när du tränar.</p></div>
+              <div class="card-footer"><span>Visa inställningar</span><span class="round-arrow" aria-hidden="true">↗</span></div>
+            </a>
+          </div>
+        </section>
+        <footer class="page-footer"><span><span class="footer-mark" aria-hidden="true">♞</span> Ett drag i taget.</span><span>BYGGT FÖR ATT HJÄLPA DIG TÄNKA SJÄLV</span></footer>
+      </section>
+
+      <section class="view destination-view reader-view" data-view="reader" id="screen-reading" aria-labelledby="reader-title" hidden>
+        <header class="destination-topbar"><button class="back-button" type="button" data-route="home"><span aria-hidden="true">←</span> Tillbaka</button><span class="topbar-context">HUVUDFUNKTION <span class="crumb">/</span> SKÄRMLÄSNING</span></header>
+        <div class="destination-content reader-content">
+          <p class="eyebrow"><span class="eyebrow-line"></span> LOKAL SKÄRMDELNING</p>
+          <h1 id="reader-title">Läs av ett <span>schackbräde.</span></h1>
+          <p class="reader-intro">Välj färg och dela ett webbläsarfönster eller en flik med en avslutad ställning. Bilden analyseras lokalt i din webbläsare.</p>
+          <div class="fairplay-notice"><strong>Fair play:</strong> använd bara efter att ett parti mot en person har avslutats, eller mot dator. Dela inte ett pågående parti mot en annan person.</div>
+          <fieldset class="side-picker"><legend>Vilken färg spelar du?</legend><label class="side-choice"><input type="radio" name="player-side" value="white"><span class="side-piece white-piece" aria-hidden="true">♙</span><span>Vit</span></label><label class="side-choice"><input type="radio" name="player-side" value="black"><span class="side-piece black-piece" aria-hidden="true">♟</span><span>Svart</span></label></fieldset>
+          <label class="fairplay-check"><input id="fairplay-confirm" type="checkbox"><span>Jag delar en avslutad analysställning eller ett parti mot dator.</span></label>
+          <label class="fairplay-check"><input id="experimental-reader" type="checkbox"> Experimentell avläsning med CNN för schackträning</label>
+          <div id="experimental-controls" hidden>
+            <label for="training-orientation">Brädets riktning</label>
+            <select id="training-orientation" class="secondary-button"><option value="">Automatisk</option><option value="white-bottom">Vit längst ned</option><option value="black-bottom">Svart längst ned</option></select>
+            <label for="training-image"> eller välj en lokal träningsbild</label>
+            <input id="training-image" type="file" accept="image/png,image/jpeg,image/webp">
+          </div>
+          <div class="reader-controls"><button class="primary-button" id="share-screen" type="button" disabled><span class="button-icon" aria-hidden="true">▣</span> Välj fönster eller flik</button><button class="secondary-button" id="stop-screen" type="button" disabled>Stoppa delning</button></div>
+          <div class="reader-calibration"><button class="secondary-button" id="calibrate-start" type="button" disabled>Kalibrera från startställning</button><button class="secondary-button" id="clear-calibration" type="button" disabled>Rensa kalibrering</button><button class="secondary-button" id="redo-scan" type="button" disabled>Läs av igen</button><span id="calibration-state" role="status">Ingen pjässtil kalibrerad</span></div>
+          <p class="reader-status" id="reader-status" role="status" aria-live="polite">Välj Vit eller Svart och bekräfta användningen för att börja.</p>
+          <div class="reader-preview" id="reader-preview" hidden><canvas id="screen-canvas" aria-label="Förhandsvisning av delad skärm med markerat schackbräde"></canvas><video id="shared-screen" autoplay muted playsinline></video></div>
+          <section class="scan-results" aria-labelledby="scan-title"><div class="scan-heading"><div><p class="eyebrow">AVLÄSNING</p><h2 id="scan-title">Position på skärmen</h2></div><span class="scan-confidence" id="scan-confidence">Inte startad</span></div><div class="scan-summary" id="scan-summary">När en delad skärm är aktiv visas här om brädet hittas, dess orientering och pjäskandidater.</div><p class="reader-status" id="rule-status" role="status" aria-live="polite">Regelkontroll väntar på en identifierad position.</p><ul class="piece-readout" id="piece-readout" aria-live="polite"></ul><p class="scan-caveat">M visar mallmatchning och G skillnaden mot näst bästa klass. De är bildpoäng, inte sannolikheter. T visar bakgrundsmatch för tom ruta. Osäkra rutor förblir markerade tills de säkras eller korrigeras manuellt. chess.js kontrollerar kungar och lagliga drag.</p></section>
+        </div>
+      </section>
+      <section class="view destination-view" data-view="training" id="traning" aria-labelledby="training-title" hidden>
+        <header class="destination-topbar"><button class="back-button" type="button" data-route="home"><span aria-hidden="true">←</span> Tillbaka</button><span class="topbar-context">ARBETSYTA <span class="crumb">/</span> TRÄNING</span></header>
+        <div class="destination-content">
+          <p class="eyebrow"><span class="eyebrow-line"></span> TRÄNINGSYTA</p>
+          <h1 id="training-title">Tränings<span>analys.</span></h1>
+          <p class="analysis-intro">Testa Stockfish lokalt med en FEN-ställning. Det här tillfälliga testbrädet är fristående från skärmläsningen; det ändrar inte hur Chess.com-positioner läses av.</p>
+          <div class="fairplay-notice"><strong>Fair play:</strong> använd analys endast på avslutade partier eller mot dator.</div>
+          <section class="analysis-panel" aria-labelledby="analysis-test-title">
+            <div class="analysis-panel-heading"><div><p class="eyebrow">LOKAL MOTOR</p><h2 id="analysis-test-title">Stockfish analys</h2></div><span class="engine-badge" id="engine-version">Motor laddas vid första analysen</span></div>
+            <label class="fen-label" for="analysis-fen">FEN-ställning</label>
+            <textarea id="analysis-fen" rows="3" spellcheck="false" aria-describedby="fen-help">rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1</textarea>
+            <p class="fen-help" id="fen-help">Redigera FEN här, eller återställ startställningen. All analys körs lokalt i webbläsaren.</p>
+            <div class="analysis-actions"><button class="secondary-button" id="load-start-position" type="button">Startställning</button><button class="primary-button" id="run-stockfish" type="button">Analysera med Stockfish</button></div>
+            <p class="analysis-status reader-status" id="analysis-status" role="status" aria-live="polite">Redo. Ange en position och starta analysen.</p>
+            <div class="analysis-layout">
+              <div><h3 class="analysis-subtitle">Testställning</h3><div class="analysis-board" id="analysis-board" role="img" aria-label="Schackställning från FEN"></div></div>
+              <div class="analysis-output" id="analysis-output" aria-live="polite"><h3 class="analysis-subtitle">Motorresultat</h3><p class="analysis-placeholder">Analysresultat visas här.</p></div>
+            </div>
+          </section>
+          <button class="primary-button back-home-button" type="button" data-route="home">Till startsidan <span class="button-arrow" aria-hidden="true">→</span></button>
+        </div>
+      </section>
+
+      <section class="view destination-view" data-view="board" id="brade" aria-labelledby="board-title" hidden>
+        <header class="destination-topbar"><button class="back-button" type="button" data-route="home"><span aria-hidden="true">←</span> Tillbaka</button><span class="topbar-context">ARBETSYTA <span class="crumb">/</span> BRÄDE</span></header>
+        <div class="destination-content">
+          <p class="eyebrow"><span class="eyebrow-line"></span> NÄSTA STEG</p>
+          <h1 id="board-title">Bräd<span>avläsning.</span></h1>
+          <div class="notice-card"><span class="notice-icon muted-icon" aria-hidden="true">▦</span><div><h2>Brädavläsning kommer senare</h2><p>Här kommer du senare att kunna läsa av en ställning från ett schackbräde.</p><span class="notice-status">KOMMER SENARE</span></div></div>
+          <button class="primary-button back-home-button" type="button" data-route="home">Till startsidan <span class="button-arrow" aria-hidden="true">→</span></button>
+        </div>
+      </section>
+
+      <section class="view destination-view" data-view="gpt" id="manipulated-gpt" aria-labelledby="gpt-title" hidden>
+        <header class="destination-topbar"><button class="back-button" type="button" data-route="home"><span aria-hidden="true">←</span> Tillbaka</button><span class="topbar-context">FRAMTIDA FUNKTION <span class="crumb">/</span> MANIPULATED GPT</span></header>
+        <div class="destination-content">
+          <p class="eyebrow"><span class="eyebrow-line"></span> UNDER UTVECKLING</p>
+          <h1 id="gpt-title">Manipulated <span>GPT.</span></h1>
+          <p class="analysis-intro">En framtida schacktränare för öppningar, analys av avslutade matcher, strategi och övningar.</p>
+          <div class="fairplay-notice"><strong>Kommer senare:</strong> ingen AI-modell eller extern tjänst är ansluten ännu.</div>
+        </div>
+      </section>
+      <section class="view destination-view" data-view="settings" id="installningar" aria-labelledby="settings-title" hidden>
+        <header class="destination-topbar"><button class="back-button" type="button" data-route="home"><span aria-hidden="true">←</span> Tillbaka</button><span class="topbar-context">ARBETSYTA <span class="crumb">/</span> INSTÄLLNINGAR</span></header>
+        <div class="destination-content settings-content">
+          <p class="eyebrow"><span class="eyebrow-line"></span> DIN UPPLEVELSE</p>
+          <h1 id="settings-title">Inställ<span>ningar.</span></h1>
+          <div class="settings-panel">
+            <div class="setting-row"><div><h2>Öka kontrasten</h2><p>Gör text och kanter tydligare.</p></div><button class="switch-button" type="button" role="switch" id="contrast-toggle" aria-checked="false"><span class="switch-track"><span class="switch-knob"></span></span><span class="switch-state">Av</span></button></div>
+            <div class="setting-row"><div><h2>Minska rörelser</h2><p>Stäng av animerade övergångar.</p></div><button class="switch-button" type="button" role="switch" id="motion-toggle" aria-checked="false"><span class="switch-track"><span class="switch-knob"></span></span><span class="switch-state">Av</span></button></div>
+            <div class="setting-actions"><span>Inställningarna sparas på den här enheten.</span><button class="secondary-button" type="button" id="reset-settings">Återställ</button></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
+
+
+
+
