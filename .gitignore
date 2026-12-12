@@ -15,6 +15,7 @@
 !/board-vision.js
 !/chess.js
 !/engine-controller.js
+!/training-session.js
 !/experimental-reader.mjs
 !/piece-templates.json
 !/position-rules.js
@@ -81,6 +82,7 @@
 !/docs/board-vision.js
 !/docs/chess.js
 !/docs/engine-controller.js
+!/docs/training-session.js
 !/docs/experimental-reader.mjs
 !/docs/piece-templates.json
 !/docs/position-rules.js

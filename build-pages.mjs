@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const out = join(root, 'docs');
 const files = [
   'index.html', 'styles.css', 'knight-favicon.svg',
-  'app-loader.js', 'app.js', 'board-vision.js', 'chess.js', 'engine-controller.js',
+  'app-loader.js', 'app.js', 'board-vision.js', 'chess.js', 'engine-controller.js', 'training-session.js',
   'experimental-reader.mjs', 'piece-templates.json', 'position-rules.js',
   'reader-resize.mjs', 'screen-reader.js',
   'CHESS_JS_LICENSE.txt', 'STOCKFISH_NOTICES.md', 'CBURNETT_NOTICES.md',

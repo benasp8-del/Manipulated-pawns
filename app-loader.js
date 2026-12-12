@@ -11,4 +11,5 @@ try {
 }
 await import('./screen-reader.js');
 await import('./engine-controller.js');
+await import('./training-session.js');
 await import('./app.js');

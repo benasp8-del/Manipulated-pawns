@@ -14,7 +14,7 @@
     const line = String(event.data || '').trim();
     const name = line.match(/^id name\s+(.+)$/i);
     if (name) engineName = name[1];
-    if (line === 'uciok') { worker.postMessage('setoption name MultiPV value 3'); worker.postMessage('isready'); }
+    if (line === 'uciok') worker.postMessage('isready');
     if (line === 'readyok' && readyPromise) { const resolve = readyPromise.resolve; readyPromise = null; resolve(engineName); }
     if (activeJob && line.startsWith('info ')) {
       const info = parseInfo(line);
@@ -23,29 +23,26 @@
     if (activeJob && line.startsWith('bestmove ')) {
       const job = activeJob; activeJob = null;
       const variations = [...job.lines.values()].sort((a, b) => a.multipv - b.multipv);
-      job.resolve({ engineName, bestmove: line.split(/\s+/)[1], variations, depth: variations.reduce((best, item) => Math.max(best, item.depth), 0) });
+      job.finish(null, { engineName, bestmove: line.split(/\s+/)[1], variations, depth: variations.reduce((best, item) => Math.max(best, item.depth), 0) });
     }
   }
   function ensureEngine() {
     if (readyPromise) return readyPromise.promise;
     if (worker) return Promise.resolve(engineName);
     if (typeof global.Worker !== 'function') return Promise.reject(new Error('Web Workers stöds inte i den här webbläsaren.'));
-    return new Promise((resolve, reject) => {
-      let timeout;
-      try {
-        worker = new Worker(engineUrl, { name: 'Manipulated Pawns — Stockfish' });
-        readyPromise = { resolve: value => { global.clearTimeout(timeout); readyPromise = null; resolve(value); }, reject: error => { global.clearTimeout(timeout); readyPromise = null; reject(error); }, promise: null };
-        readyPromise.promise = new Promise((readyResolve, readyReject) => { readyPromise.resolve = value => { global.clearTimeout(timeout); readyResolve(value); resolve(value); }; readyPromise.reject = error => { global.clearTimeout(timeout); readyReject(error); reject(error); }; });
-        worker.onmessage = onMessage;
-        worker.onerror = event => {
-          const error = new Error(event.message || 'Stockfish-workern kunde inte starta.');
-          if (readyPromise) readyPromise.reject(error);
-          if (activeJob) { activeJob.reject(error); activeJob = null; }
-        };
-        timeout = global.setTimeout(() => { if (readyPromise) readyPromise.reject(new Error('Stockfish svarade inte på UCI-starten.')); }, 45000);
-        worker.postMessage('uci');
-      } catch (error) { worker = null; reject(error); }
+    worker = new Worker(engineUrl, { name: 'Manipulated Pawns — Stockfish' });
+    worker.onmessage = onMessage;
+    const promise = new Promise((resolve, reject) => {
+      const timeout = global.setTimeout(() => failEngine(new Error('Stockfish svarade inte på UCI-starten.')), 45000);
+      readyPromise = {
+        resolve: value => { global.clearTimeout(timeout); resolve(value); },
+        reject: error => { global.clearTimeout(timeout); reject(error); },
+      };
     });
+    readyPromise.promise = promise;
+    worker.onerror = event => failEngine(new Error(event.message || 'Stockfish-workern slutade svara.'));
+    worker.postMessage('uci');
+    return promise;
   }
   async function analyze(fen, options = {}) {
     let position;
@@ -55,22 +52,50 @@
     pieces.filter(piece => piece.type === 'k').forEach(piece => kings[piece.color]++);
     if (pieces.length > 32) throw new Error('Ogiltig position skickades inte till Stockfish: högst 32 pjäser får finnas på brädet.');
     if (kings.w !== 1 || kings.b !== 1) throw new Error('Ogiltig position skickades inte till Stockfish: exakt en kung per färg krävs.');
+    const { signal } = options;
+    signal?.throwIfAborted();
     await ensureEngine();
+    while (activeJob?.cancelled) await activeJob.drained;
+    signal?.throwIfAborted();
+    if (!worker) throw new Error('Stockfish stannade. Starta analysen igen.');
     if (activeJob) throw new Error('En analys pågår redan.');
     const depth = Math.max(8, Math.min(20, Number(options.depth) || 14));
-    const multiPv = Math.max(1, Math.min(3, Number(options.multiPv) || 3));
+    const multiPv = Math.max(1, Math.min(4, Number(options.multiPv) || 3));
     return new Promise((resolve, reject) => {
-      activeJob = { lines: new Map(), resolve, reject };
+      let drain;
+      const job = {
+        lines: new Map(),
+        drained: new Promise(done => { drain = done; }),
+        finish(error, result) {
+          signal?.removeEventListener('abort', abort);
+          global.clearTimeout(job.stopTimeout);
+          drain();
+          if (error) reject(error);
+          else resolve(result);
+        },
+      };
+      function abort() {
+        job.cancelled = true;
+        reject(signal.reason);
+        worker.postMessage('stop');
+        job.stopTimeout = global.setTimeout(() => failEngine(new Error('Stockfish svarade inte på stoppkommandot.')), 5000);
+      }
+      activeJob = job;
+      signal?.addEventListener('abort', abort, { once: true });
       worker.postMessage('setoption name MultiPV value ' + multiPv);
       worker.postMessage('position fen ' + fen);
       worker.postMessage('go depth ' + depth);
     });
   }
-  function terminate() {
-    if (activeJob) { activeJob.reject(new Error('Analysen avbröts.')); activeJob = null; }
+  function failEngine(error) {
+    const job = activeJob, pending = readyPromise;
+    activeJob = null; readyPromise = null;
     if (worker) worker.terminate();
-    worker = null; readyPromise = null;
+    worker = null;
+    job?.finish(error);
+    pending?.reject(error);
   }
+  function terminate() { failEngine(new Error('Analysen avbröts.')); }
   global.StockfishEngine = { analyze, terminate, get name() { return engineName; } };
 
   const fenInput = document.getElementById('analysis-fen');
@@ -86,8 +111,10 @@
     boardEl.replaceChildren();
     const rows = game.board();
     rows.forEach((row, r) => row.forEach((piece, c) => {
-      const square = node('span', 'analysis-square ' + ((r + c) % 2 === 0 ? 'light' : 'dark'), piece ? SYMBOLS[piece.color][piece.type] : '');
-      square.setAttribute('aria-label', piece ? PIECES_SV[piece.type] + (piece.color === 'w' ? ' vit' : ' svart') : 'tom ruta');
+      const square = node('button', 'analysis-square ' + ((r + c) % 2 === 0 ? 'light' : 'dark'), piece ? SYMBOLS[piece.color][piece.type] : '');
+      square.type = 'button';
+      square.dataset.square = 'abcdefgh'[c] + (8-r);
+      square.setAttribute('aria-label', square.dataset.square + ', ' + (piece ? PIECES_SV[piece.type] + (piece.color === 'w' ? ' vit' : ' svart') : 'tom ruta'));
       boardEl.append(square);
     }));
   }
@@ -174,25 +201,28 @@
   }
   let positionRevision = 0, analyzing = false, positionValid = false;
   function updateButtons() {
-    runButton.disabled = analyzing || !positionValid;
+    runButton.disabled = analyzing || !positionValid || Boolean(global.trainingSession?.active);
+    document.getElementById('start-training-session').disabled = analyzing;
   }
+  global.refreshTrainingEngineButtons = updateButtons;
   function updatePosition() {
     positionRevision++;
     positionValid = previewPosition();
     version.textContent = global.StockfishEngine.name;
     clearOutput();
     updateButtons();
+    document.dispatchEvent(new Event('mp-training-position'));
   }
-  global.loadTrainingFen = fen => {
+  global.loadTrainingFen = (fen, { played = false } = {}) => {
     readPosition(fen);
     fenInput.value = fen;
     updatePosition();
-    setStatus('Granskad träningsställning överförd. Starta analysen när du är redo.', 'success');
+    if (!played) setStatus('Granskad träningsställning överförd.', 'success');
   };
   startButton.addEventListener('click', () => { fenInput.value = START_FEN; updatePosition(); });
   fenInput.addEventListener('input', updatePosition);
   runButton.addEventListener('click', async () => {
-    if (analyzing) return;
+    if (analyzing || global.trainingSession?.active) return;
     const revision = positionRevision, fen = fenInput.value.trim().replace(/\s+/g, ' ');
     let game;
     try { game = readPosition(fen); renderBoard(game); }
