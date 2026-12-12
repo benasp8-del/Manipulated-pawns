@@ -13,6 +13,7 @@
   let selectedSquare = '', frozen = false;
 
   const experimental = $('experimental-reader'), direction = $('training-orientation'), file = $('training-image');
+  const method = $('reader-method');
   const transfer = $('analysis-transfer'), transferStatus = $('transfer-status');
   const transferStart = $('transfer-start-position'), transferSubmit = transfer.querySelector('[type="submit"]');
   const [startPlacement, startTurn, , startEnPassant, startHalfmove, startFullmove] = new global.Chess().fen().split(' ');
@@ -33,6 +34,9 @@
   function side() { const selected = document.querySelector('input[name="player-side"]:checked'); return selected ? selected.value : ''; }
   function controls() { start.disabled = !side() || !ack.checked || Boolean(stream); stop.disabled = !stream; file.disabled = Boolean(stream); calibrate.disabled = frozen || experimental.checked || !stream || !lastImage || !lastBoard; clearCalibration.disabled = !templates; reread.disabled = !stream && !localImage; calibrationLabel.textContent = templates ? 'Lokalt mallbibliotek · ' + Object.values(templates).reduce((n, a) => n + a.length, 0) + ' pjäsreferenser' : 'Ingen pjässtil kalibrerad'; }
   function say(message, kind) { status.textContent = message; status.dataset.kind = kind || 'info'; }
+  function waitingMethod() {
+    method.textContent = 'Vald metod: ' + (experimental.checked ? 'CNN' : 'Mallbaserad avläsning') + '. Väntar på avläsning.';
+  }
   function correctionPiece(value) { const tuple = codes[value]; return tuple ? { color: tuple[0], type: tuple[1] } : null; }
   const options = [['auto', 'Automatisk'], ['empty', 'Tom'], ...Object.entries(codes)
     .map(([code, [color, type]]) => [code, optionsLabel({ color, type })])];
@@ -114,8 +118,12 @@
     rulesStatus.textContent = checked.message;
     rulesStatus.dataset.kind = checked.valid ? 'success' : 'warning';
     const missing = effective.filter(cell => cell.occupied && !cell.piece).length;
+    const placement = global.PositionRules.placementOf(effective.map(cell => ({
+      ...cell, uncertain: cell.occupied && !cell.piece
+    })));
     summary.textContent = effective.filter(cell => cell.occupied).length + ' upptäckta/valda pjäser.' +
-      (missing ? ' ' + missing + ' upptagna rutor saknar förslag och behöver korrigeras manuellt.' : '');
+      (missing ? ' ' + missing + ' upptagna rutor saknar förslag och behöver korrigeras manuellt.' : '') +
+      (!reviewBlocked && placement.placement === startPlacement ? ' Pjäsplaceringen matchar startställningen.' : '');
     const reliable = experimental.checked || (lastBoard?.score >= 34 && lastBoard.orientationConfidence >= .5);
     confirmBoard.disabled = !reliable || reviewBlocked || Boolean(pendingPositionKey);
     return checked;
@@ -133,6 +141,15 @@
     controls();
     transferStatus.textContent = 'Ställningen är fryst. Ange FEN-uppgifter och öppna i träningsanalys.';
     transferStatus.dataset.kind = 'success';
+    if (placement === startPlacement) {
+      const fields = transfer.elements;
+      fields.turn.value = startTurn;
+      fields.enPassant.value = startEnPassant;
+      fields.halfmove.value = startHalfmove;
+      fields.fullmove.value = startFullmove;
+      for (const right of fields.castling) right.checked = true;
+      transferStatus.textContent = 'Startställningen identifierad. FEN-uppgifterna för första draget är ifyllda och kan ändras.';
+    }
     drawBoard(latestSquares);
   }
   confirmBoard.addEventListener('click', () => {
@@ -237,13 +254,17 @@
         summary.textContent = result.warning;
         rulesStatus.textContent = 'Ingen position kan godkännas.';
       }
-      confidence.textContent = 'Experiment · ' + Math.round(performance.now()-started) + ' ms';
+      method.textContent = result.method === 'cnn' ? 'Använd metod: CNN.' :
+        result.method === 'templates' ? 'Använd metod: mallar (reserv). ' + result.warning :
+          'CNN kunde inte köras. ' + result.warning;
+      confidence.textContent = Math.round(performance.now()-started) + ' ms';
       say(result.warning, 'warning');
     } catch (error) {
       if (current === revision) {
         approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor();
         latestSquares = []; reviewBlocked = true; squareControls.clear(); list.replaceChildren();
         updateEditor();
+        method.textContent = 'CNN kunde inte köras. ' + error.message;
         rulesStatus.textContent = 'Ingen position kan godkännas.';
         say('Experimentell avläsning misslyckades: ' + error.message, 'error');
       }
@@ -263,6 +284,7 @@
     const ratio = Math.min(1, 480 / w); small.width = Math.max(1, Math.round(w * ratio)); small.height = Math.max(1, Math.round(h * ratio)); sctx.drawImage(video, 0, 0, small.width, small.height);
     const image = sctx.getImageData(0, 0, small.width, small.height), board = global.BoardVision.detectBoard(image);
     lastImage = image; lastBoard = board; controls();
+    method.textContent = board ? 'Använd metod: mallbaserad avläsning.' : 'Mallbaserad avläsning väntar på ett tydligt bräde.';
     if (!board) { latestSquares = []; confirmBoard.disabled = true; list.hidden = true; updateEditor(); confidence.textContent = 'Osäker'; summary.textContent = 'Inget tydligt 8×8-bräde hittades. Dela en större vy med så lite annat rutmönster som möjligt.'; rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.'; say('Skärmen delas. Letar efter ett tydligt schackbräde …', 'warning'); }
     else {
       const squares = global.BoardVision.analyzeSquares(image, board, templates);
@@ -312,6 +334,7 @@
     catch (error) { if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; controls(); say(error.name === 'NotAllowedError' ? 'Skärmdelningen avbröts eller nekades.' : 'Kunde inte starta skärmdelning: ' + (error.message || error.name), 'warning'); }
   }
   function resetReview() {
+    waitingMethod();
     approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor(); transfer.reset(); transferStatus.textContent = '';
     frozen = false; selectedSquare = ''; editor.hidden = true;
     revision++; queued = false; reviewBlocked = false; latestSquares = [];
@@ -346,14 +369,6 @@
     summary.textContent = 'Manuellt vald startställning ersätter den avlästa ställningen.';
     rulesStatus.textContent = 'Startställningen är vald.';
     rulesStatus.dataset.kind = 'success';
-    const fields = transfer.elements;
-    fields.turn.value = startTurn;
-    fields.enPassant.value = startEnPassant;
-    fields.halfmove.value = startHalfmove;
-    fields.fullmove.value = startFullmove;
-    for (const right of fields.castling) right.checked = true;
-    transferStatus.dataset.kind = 'success';
-    transferStatus.textContent = 'Startställningens FEN-uppgifter är ifyllda.';
   });
   transfer.addEventListener('submit', event => {
     event.preventDefault();

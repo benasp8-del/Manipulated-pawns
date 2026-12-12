@@ -45,11 +45,11 @@ export async function analyze(image, coarse, templates, manual, inspectCrop) {
     warning: 'Osäker rutgeometri. Reservmetoden visas som förslag och positionen kan inte godkännas.',
     squares: orientation.value ? BoardVision.analyzeSquares(image, { ...coarse,
       orientation: orientation.value, orientationConfidence: 1 }, templates) : [],
-    blocked: true, experimental: true,
+    blocked: true, method: orientation.value ? 'templates' : null,
   };
   if (!orientation.value) return {
     warning: 'Orienteringen är osäker. Välj vit eller svart längst ned.',
-    squares: [], blocked: true, experimental: true,
+    squares: [], blocked: true, method: null,
   };
   const source = document.createElement('canvas');
   source.width = image.width; source.height = image.height;
@@ -75,7 +75,7 @@ export async function analyze(image, coarse, templates, manual, inspectCrop) {
   let logits;
   try { logits = await infer(input, occupied.length); }
   catch (error) {
-    return { squares, geometry, orientation, experimental: true, blocked: true,
+    return { squares, geometry, orientation, method: 'templates', blocked: true,
       warning: 'CNN kunde inte köras. Reservförslag från mallarna visas. ' + error.message };
   }
   const lowResolution = Math.min(geometry.x.spacing, geometry.y.spacing) < 48;
@@ -96,7 +96,7 @@ export async function analyze(image, coarse, templates, manual, inspectCrop) {
     cell.agreement = agreement;
     cell.piece = cnn;
   }
-  return { squares, geometry, orientation, experimental: true, blocked: false,
+  return { squares, geometry, orientation, method: 'cnn', blocked: false,
     warning: lowResolution ? 'Låg upplösning. Kontrollera alla förslag manuellt.' :
       'Granska CNN:s förslag och korrigera fel innan du bekräftar hela brädet.' };
 }
