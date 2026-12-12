@@ -7,6 +7,11 @@
   const stop = $('stop-screen'), ack = $('fairplay-confirm'), status = $('reader-status'), summary = $('scan-summary'), confidence = $('scan-confidence'), list = $('piece-readout'), preview = $('reader-preview'), video = $('shared-screen'), canvas = $('screen-canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true }), small = document.createElement('canvas'), sctx = small.getContext('2d', { willReadFrequently: true }), calibrate = $('calibrate-start'), clearCalibration = $('clear-calibration'), calibrationLabel = $('calibration-state'), reread = $('redo-scan'), rulesStatus = $('rule-status');
   let stream = null, timer = 0, lastImage = null, lastBoard = null, templates = loadTemplates(), corrections = new Map(), latestSquares = [];
   const squareControls = new Map();
+  const editor = $('square-editor'), details = $('square-details'), picker = $('square-piece');
+  const confirmBoard = $('confirm-board');
+  const symbols = { wk:'♔', wq:'♕', wr:'♖', wb:'♗', wn:'♘', wp:'♙', bk:'♚', bq:'♛', br:'♜', bb:'♝', bn:'♞', bp:'♟' };
+  let selectedSquare = '', frozen = false;
+
   const experimental = $('experimental-reader'), direction = $('training-orientation'), file = $('training-image');
   const transfer = $('analysis-transfer'), transferStatus = $('transfer-status');
   const transferStart = $('transfer-start-position'), transferSubmit = transfer.querySelector('[type="submit"]');
@@ -26,79 +31,130 @@
     return combined;
   }
   function side() { const selected = document.querySelector('input[name="player-side"]:checked'); return selected ? selected.value : ''; }
-  function controls() { start.disabled = !side() || !ack.checked || Boolean(stream); stop.disabled = !stream; file.disabled = Boolean(stream); calibrate.disabled = experimental.checked || !stream || !lastImage || !lastBoard; clearCalibration.disabled = !templates; reread.disabled = !stream; calibrationLabel.textContent = templates ? 'Lokalt mallbibliotek · ' + Object.values(templates).reduce((n, a) => n + a.length, 0) + ' pjäsreferenser' : 'Ingen pjässtil kalibrerad'; }
+  function controls() { start.disabled = !side() || !ack.checked || Boolean(stream); stop.disabled = !stream; file.disabled = Boolean(stream); calibrate.disabled = frozen || experimental.checked || !stream || !lastImage || !lastBoard; clearCalibration.disabled = !templates; reread.disabled = !stream && !localImage; calibrationLabel.textContent = templates ? 'Lokalt mallbibliotek · ' + Object.values(templates).reduce((n, a) => n + a.length, 0) + ' pjäsreferenser' : 'Ingen pjässtil kalibrerad'; }
   function say(message, kind) { status.textContent = message; status.dataset.kind = kind || 'info'; }
   function correctionPiece(value) { const tuple = codes[value]; return tuple ? { color: tuple[0], type: tuple[1] } : null; }
-  function ensureSquareRows(squares) {
-    if (squareControls.size) return;
-    const fragment = document.createDocumentFragment();
-    const options = [['auto', 'Automatisk'], ['empty', 'Tom'], ['wk', 'Vit kung'], ['wq', 'Vit dam'], ['wr', 'Vitt torn'], ['wb', 'Vit löpare'], ['wn', 'Vit springare'], ['wp', 'Vit bonde'], ['bk', 'Svart kung'], ['bq', 'Svart dam'], ['br', 'Svart torn'], ['bb', 'Svart löpare'], ['bn', 'Svart springare'], ['bp', 'Svart bonde']];
-    for (const cell of squares) {
-      const li = document.createElement('li'), title = document.createElement('strong'), certainty = document.createElement('small'), select = document.createElement('select');
-      title.textContent = cell.square; certainty.className = 'square-confidence';
-      for (const [value, label] of options) { const option = document.createElement('option'); option.value = value; option.textContent = label; select.append(option); }
-      select.dataset.square = cell.square;
-      const confirm = document.createElement('button');
-      confirm.type = 'button'; confirm.textContent = 'Bekräfta';
-      confirm.className = 'secondary-button'; confirm.hidden = true;
-      confirm.setAttribute('aria-label', 'Bekräfta förslaget på ' + cell.square);
-      confirm.addEventListener('click', () => recordCorrection(select));
-      li.append(title, certainty, select, confirm); fragment.append(li);
-      squareControls.set(cell.square, { li, certainty, select, confirm });
+  const options = [['auto', 'Automatisk'], ['empty', 'Tom'], ...Object.entries(codes)
+    .map(([code, [color, type]]) => [code, optionsLabel({ color, type })])];
+  for (const [value, label] of options) picker.add(new Option(label, value));
+
+  function pieceKey(piece) {
+    return piece ? piece.color[0] + typeCodes[piece.type] : 'auto';
+  }
+  function effectiveCells(squares) {
+    return squares.map(cell => {
+      if (!corrections.has(cell.square)) return cell;
+      const piece = correctionPiece(corrections.get(cell.square));
+      return { ...cell, piece, occupied: Boolean(piece), uncertain: false };
+    });
+  }
+  function updateEditor() {
+    if (!selectedSquare) return;
+    const cell = latestSquares.find(item => item.square === selectedSquare);
+    picker.disabled = !cell || frozen;
+    if (!cell) { details.textContent = selectedSquare + ' · Ingen aktuell avläsning.'; return; }
+    const label = piece => piece ? optionsLabel(piece) : 'saknas';
+    const score = value => Number.isFinite(value) ? value.toFixed(2) : '–';
+    details.textContent = selectedSquare + ' · Förslag: ' + (cell.occupied ? label(cell.piece) : 'Tom') +
+      ' · Bildpoäng M ' + score(cell.matchScore) + ' · Marginal G ' + score(cell.marginScore) +
+      ' · Upptagenhet ' + score(cell.sample?.occupancy) +
+      (cell.cnnScore == null ? '' : ' · CNN ' + score(cell.cnnScore) + ' · Mall: ' + label(cell.templatePiece)) +
+      '. Poängen är inte sannolikheter.';
+    if (document.activeElement !== picker) picker.value = corrections.get(selectedSquare) || 'auto';
+  }
+  function drawBoard(squares) {
+    const flipped = (lastBoard?.orientation || direction.value) === 'black-bottom';
+    const ordered = [...squares].sort((a, b) => {
+      const row = Number(b.square[1]) - Number(a.square[1]);
+      return (flipped ? -1 : 1) * (row || a.square.localeCompare(b.square));
+    });
+    for (const [index, cell] of ordered.entries()) {
+      let button = squareControls.get(cell.square);
+      if (!button) {
+        button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'review-square';
+        button.append(document.createElement('span'));
+        button.addEventListener('click', () => {
+          selectedSquare = cell.square;
+          editor.hidden = false;
+          picker.value = corrections.get(selectedSquare) || 'auto';
+          updateEditor();
+        });
+        squareControls.set(cell.square, button);
+      }
+      if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
+      const corrected = corrections.has(cell.square);
+      const value = corrected ? corrections.get(cell.square) : cell.occupied ? pieceKey(cell.piece) : 'empty';
+      const weak = !corrected && (!cell.piece && cell.occupied ||
+        (cell.cnnScore == null ? cell.uncertain : !cell.agreement || cell.cnnScore < .90));
+      button.firstElementChild.textContent = symbols[value] || (value === 'auto' ? '?' : '');
+      button.dataset.pieceColor = codes[value]?.[0] || '';
+      button.dataset.file = index >= 56 ? cell.square[0] : '';
+      button.dataset.rank = index % 8 === 0 ? cell.square[1] : '';
+      button.dataset.color = (cell.square.charCodeAt(0) + Number(cell.square[1])) % 2 ? 'light' : 'dark';
+      button.toggleAttribute('data-uncertain', weak);
+      button.toggleAttribute('data-corrected', corrected);
+      button.toggleAttribute('data-unconfirmed', !frozen && !corrected && cell.occupied);
+      button.setAttribute('aria-label', cell.square + ', ' + (options.find(([key]) => key === value)?.[1] || value) +
+        (weak ? ', osäker' : '') + (corrected ? ', korrigerad' : ''));
     }
-    list.replaceChildren(fragment);
+    list.hidden = false;
+    updateEditor();
   }
   function renderSquares(squares) {
-    ensureSquareRows(squares);
-    let occupied = 0, unsure = 0;
-    for (const cell of squares) {
-      const manual = corrections.has(cell.square), pieceKey = cell.piece ? (cell.piece.color === 'white' ? 'w' : 'b') + typeCodes[cell.piece.type] : 'auto';
-      const value = manual ? corrections.get(cell.square) : cell.occupied ? pieceKey : 'empty';
-      if (value !== 'empty') occupied++;
-      const weak = !manual && cell.uncertain;
-      if (weak) unsure++;
-      const { li, certainty, select, confirm } = squareControls.get(cell.square);
-      const match = Math.round((cell.matchScore || 0) * 100), margin = Math.round((cell.marginScore || 0) * 100);
-      certainty.textContent = manual ? 'MAN' : cell.occupied ? 'M' + match + '/G' + margin : 'T' + match;
-      certainty.setAttribute('aria-label', manual ? 'Manuellt korrigerad ruta' : cell.occupied ? 'Matchpoäng ' + match + ' procent; klassmarginal ' + margin + ' procent. Detta är inte en sannolikhet.' : 'Tomrutematch ' + match + ' procent');
-      if (!manual && cell.cnnScore != null) {
-        const label = piece => piece ? optionsLabel(piece) : 'osäker';
-        const evidence = cell.agreement ? 'eniga' : cell.templatePiece ? 'oeniga' : 'mallen osäker';
-        certainty.textContent = 'CNN ' + cell.cnnScore.toFixed(2) + ' · ' + evidence;
-        certainty.title = 'CNN: ' + label(cell.piece) + '. Mall: ' + label(cell.templatePiece) + '. Bildpoäng, inte en sannolikhet.';
-        certainty.setAttribute('aria-label', certainty.title);
-      }
-      select.dataset.square = cell.square; select.setAttribute('aria-label', cell.square + (weak ? ', avläsningen är osäker' : ''));
-      if (document.activeElement !== select) select.value = value;
-      confirm.hidden = !cell.occupied || manual || !cell.piece || reviewBlocked;
-      if (weak) li.dataset.uncertain = 'true'; else delete li.dataset.uncertain;
-      li.toggleAttribute('data-corrected', manual);
-    }
-    summary.textContent = occupied + ' upptäckta/valda pjäser · ' + unsure + ' osäkra pjäser. Välj en ruta för att korrigera den manuellt.';
-    const effective = squares.map(cell => {
-      if (!corrections.has(cell.square)) return cell;
-      const value = corrections.get(cell.square);
-      return { ...cell, piece: correctionPiece(value), occupied: value !== 'empty' && value !== 'auto', uncertain: value === 'auto' };
-    });
-    const missing = effective.some(cell => cell.uncertain);
+    drawBoard(squares);
+    const effective = effectiveCells(squares);
     const checked = reviewBlocked ? { valid: false, message: 'Avläsningen kan inte godkännas innan varningen har åtgärdats.' } :
-      experimental.checked && missing ? { valid: false, message: 'Bekräfta eller rätta osäkra rutor innan positionen godkänns.' } :
+      experimental.checked && effective.some(cell => cell.uncertain)
+        ? { valid: false, message: 'Granska pjäsförslagen innan positionen godkänns.' } :
         global.PositionRules.validateVision(effective);
     rulesStatus.textContent = checked.message;
-    rulesStatus.dataset.kind = missing || !checked.valid ? 'warning' : 'success';
+    rulesStatus.dataset.kind = checked.valid ? 'success' : 'warning';
+    summary.textContent = effective.filter(cell => cell.occupied).length + ' upptäckta/valda pjäser.';
     const reliable = experimental.checked || (lastBoard?.score >= 34 && lastBoard.orientationConfidence >= .5);
-    const manuallyReviewed = squares.every(cell => !cell.occupied || corrections.has(cell.square));
-    const stable = !pendingPositionKey || (!experimental.checked && pendingPositionFrames >= 2 &&
-      correctionPositionKey === signature(squares, lastBoard.orientation));
-    const placement = reliable && !reviewBlocked && !missing && stable && manuallyReviewed
-      ? global.PositionRules.placementOf(effective) : null;
-    approvedPlacement = placement?.valid ? placement.placement : '';
-    transfer.hidden = false;
-    transferSubmit.disabled = !approvedPlacement;
-    transferStart.disabled = approvedPlacement !== startPlacement;
-    if (!approvedPlacement) transferStatus.textContent = 'Bekräfta eller rätta alla upptagna och osäkra rutor innan du överför ställningen.';
+    confirmBoard.disabled = !reliable || reviewBlocked || Boolean(pendingPositionKey);
     return checked;
   }
+  function freezeReview(placement) {
+    frozen = true;
+    revision++;
+    queued = false;
+    global.clearTimeout(timer);
+    timer = 0;
+    approvedPlacement = placement;
+    transfer.hidden = false;
+    transferSubmit.disabled = false;
+    confirmBoard.disabled = true;
+    controls();
+    transferStatus.textContent = 'Ställningen är fryst. Ange FEN-uppgifter och öppna i träningsanalys.';
+    transferStatus.dataset.kind = 'success';
+    drawBoard(latestSquares);
+  }
+  confirmBoard.addEventListener('click', () => {
+    if (confirmBoard.disabled || frozen) return;
+    const reviewed = effectiveCells(latestSquares).map(cell => ({
+      ...cell, uncertain: cell.occupied && !cell.piece
+    }));
+    const result = global.PositionRules.placementOf(reviewed);
+    if (!result.valid) {
+      rulesStatus.textContent = result.message;
+      rulesStatus.dataset.kind = 'error';
+      return;
+    }
+    const legalSide = ['w', 'b'].some(side => {
+      try { global.PositionRules.readAnalysis(result.placement + ' ' + side + ' - - 0 1'); return true; }
+      catch { return false; }
+    });
+    if (!legalSide) {
+      rulesStatus.textContent = 'Ställningen är ogiltig. Kontrollera pjäserna innan du bekräftar igen.';
+      rulesStatus.dataset.kind = 'error';
+      return;
+    }
+    freezeReview(result.placement);
+    rulesStatus.textContent = 'Pjäsplaceringen är bekräftad. Slutlig regelkontroll görs vid överföring.';
+    rulesStatus.dataset.kind = 'success';
+  });
   function optionsLabel(piece) {
     const types = { king: 'kung', queen: 'dam', rook: 'torn', bishop: 'löpare', knight: 'springare', pawn: 'bonde' };
     return (piece.color === 'white' ? 'Vit ' : 'Svart ') + types[piece.type];
@@ -122,6 +178,7 @@
     return true;
   }
   async function experimentalScan() {
+    if (frozen) return;
     if (busy) { queued = true; return; }
     if (!localImage && (!stream || video.readyState < 2)) {
       if (stream) timer = global.setTimeout(scan, 850);
@@ -165,8 +222,9 @@
         }
         renderSquares(latestSquares);
       } else {
-        approvedPlacement = ''; transfer.hidden = true;
+        approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor();
         squareControls.clear(); list.replaceChildren();
+        updateEditor();
         summary.textContent = result.warning;
         rulesStatus.textContent = 'Ingen position kan godkännas.';
       }
@@ -174,8 +232,9 @@
       say(result.warning, 'warning');
     } catch (error) {
       if (current === revision) {
-        approvedPlacement = ''; transfer.hidden = true;
+        approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor();
         latestSquares = []; reviewBlocked = true; squareControls.clear(); list.replaceChildren();
+        updateEditor();
         rulesStatus.textContent = 'Ingen position kan godkännas.';
         say('Experimentell avläsning misslyckades: ' + error.message, 'error');
       }
@@ -186,6 +245,7 @@
     }
   }
   function scan() {
+    if (frozen) return;
     if (experimental.checked) { void experimentalScan(); return; }
     if (!stream || video.readyState < 2) { timer = global.setTimeout(scan, 850); return; }
     const w = video.videoWidth, h = video.videoHeight;
@@ -194,7 +254,7 @@
     const ratio = Math.min(1, 480 / w); small.width = Math.max(1, Math.round(w * ratio)); small.height = Math.max(1, Math.round(h * ratio)); sctx.drawImage(video, 0, 0, small.width, small.height);
     const image = sctx.getImageData(0, 0, small.width, small.height), board = global.BoardVision.detectBoard(image);
     lastImage = image; lastBoard = board; controls();
-    if (!board) { approvedPlacement = ''; transfer.hidden = true; latestSquares = []; confidence.textContent = 'Osäker'; summary.textContent = 'Inget tydligt 8×8-bräde hittades. Dela en större vy med så lite annat rutmönster som möjligt.'; rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.'; say('Skärmen delas. Letar efter ett tydligt schackbräde …', 'warning'); }
+    if (!board) { latestSquares = []; confirmBoard.disabled = true; list.hidden = true; updateEditor(); confidence.textContent = 'Osäker'; summary.textContent = 'Inget tydligt 8×8-bräde hittades. Dela en större vy med så lite annat rutmönster som möjligt.'; rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.'; say('Skärmen delas. Letar efter ett tydligt schackbräde …', 'warning'); }
     else {
       const squares = global.BoardVision.analyzeSquares(image, board, templates);
       const changedPosition = observePosition(squares, board.orientation); latestSquares = squares;
@@ -232,7 +292,10 @@
     catch (error) { say('Webbläsaren kunde inte spara kalibreringen lokalt.', 'error'); }
   }
   function clearTemplates() { try { global.localStorage.removeItem(key); global.localStorage.removeItem('mp-piece-templates-v1'); global.localStorage.removeItem('mp-piece-templates-v2'); } catch (e) {} templates = global.MPReferenceTemplates || null; corrections.clear(); correctionPositionKey = ''; controls(); say(templates ? 'Egna kalibreringar rensade. Standardreferenserna finns kvar lokalt.' : 'Pjäskalibreringen är rensad.', 'info'); }
-  function rereadNow() { if (stream) { if (timer) global.clearTimeout(timer); timer = 0; scan(); } }
+  function rereadNow() {
+    if (frozen) { resetReview(); controls(); }
+    if (stream || localImage) { if (timer) global.clearTimeout(timer); timer = 0; scan(); }
+  }
   async function startShare() {
     if (!side() || !ack.checked) { say('Välj färg och bekräfta användningen innan du delar skärmen.', 'warning'); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { say('Skärmdelning kräver en modern webbläsare via localhost eller HTTPS.', 'error'); return; }
@@ -240,23 +303,40 @@
     catch (error) { if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; controls(); say(error.name === 'NotAllowedError' ? 'Skärmdelningen avbröts eller nekades.' : 'Kunde inte starta skärmdelning: ' + (error.message || error.name), 'warning'); }
   }
   function resetReview() {
-    approvedPlacement = ''; transfer.hidden = true; transfer.reset(); transferStatus.textContent = '';
+    approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor(); transfer.reset(); transferStatus.textContent = '';
+    frozen = false; selectedSquare = ''; editor.hidden = true;
     revision++; queued = false; reviewBlocked = false; latestSquares = [];
     corrections.clear(); correctionPositionKey = ''; positionKey = ''; pendingPositionKey = ''; pendingPositionFrames = 0;
     squareControls.clear(); list.replaceChildren();
     rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.';
   }
   function stopShare() { if (timer) global.clearTimeout(timer); timer = 0; if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; localImage?.close(); localImage = null; direction.value = ''; file.value = ''; lastImage = null; lastBoard = null; resetReview(); document.querySelectorAll('input[name="player-side"]').forEach(input => { input.checked = false; }); ack.checked = false; video.srcObject = null; preview.hidden = true; controls(); if (status.dataset.kind !== 'error') say('Skärmdelningen är stoppad. Välj färg igen för en ny analys.'); }
-  function recordCorrection(select) {
-    const observed = lastBoard && latestSquares.length ? signature(latestSquares, lastBoard.orientation) : '';
+  picker.addEventListener('change', () => {
+    if (frozen || !latestSquares.some(cell => cell.square === selectedSquare)) return;
+    const observed = signature(latestSquares, lastBoard.orientation);
     if (pendingPositionKey && correctionPositionKey !== observed) corrections.clear();
-    if (select.value === 'auto') corrections.delete(select.dataset.square); else corrections.set(select.dataset.square, select.value);
-    if (observed) correctionPositionKey = observed;
-    if (latestSquares.length) renderSquares(latestSquares);
-  }
-  list.addEventListener('change', event => { const select = event.target.closest('select[data-square]'); if (select) recordCorrection(select); });
+    if (picker.value === 'auto') corrections.delete(selectedSquare);
+    else corrections.set(selectedSquare, picker.value);
+    correctionPositionKey = observed;
+    renderSquares(latestSquares);
+  });
+  $('close-square-editor').addEventListener('click', () => {
+    squareControls.get(selectedSquare)?.focus();
+    selectedSquare = '';
+    editor.hidden = true;
+  });
   transferStart.addEventListener('click', () => {
-    if (approvedPlacement !== startPlacement) return;
+    if (!global.confirm('Ersätta den avlästa ställningen och eventuella korrigeringar med vanlig startställning?')) return;
+    corrections.clear();
+    latestSquares = new global.Chess().board().flatMap((row, rank) =>
+      row.map((piece, file) => ({
+        square: 'abcdefgh'[file] + (8 - rank), occupied: Boolean(piece),
+        piece: piece ? correctionPiece(piece.color + piece.type) : null, uncertain: false
+      })));
+    freezeReview(startPlacement);
+    summary.textContent = 'Manuellt vald startställning ersätter den avlästa ställningen.';
+    rulesStatus.textContent = 'Startställningen är vald.';
+    rulesStatus.dataset.kind = 'success';
     const fields = transfer.elements;
     fields.turn.value = startTurn;
     fields.enPassant.value = startEnPassant;

@@ -97,6 +97,22 @@
           <div class="reader-calibration"><button class="secondary-button" id="calibrate-start" type="button" disabled>Kalibrera från startställning</button><button class="secondary-button" id="clear-calibration" type="button" disabled>Rensa kalibrering</button><button class="secondary-button" id="redo-scan" type="button" disabled>Läs av igen</button><span id="calibration-state" role="status">Ingen pjässtil kalibrerad</span></div>
           <p class="reader-status" id="reader-status" role="status" aria-live="polite">Välj Vit eller Svart och bekräfta användningen för att börja.</p>
           <div class="reader-preview" id="reader-preview" hidden><canvas id="screen-canvas" aria-label="Förhandsvisning av delad skärm med markerat schackbräde"></canvas><video id="shared-screen" autoplay muted playsinline></video></div>
+          <section class="scan-results" aria-labelledby="scan-title">
+            <div class="scan-heading"><h2 id="scan-title">Granska schackbrädet</h2><span class="scan-confidence" id="scan-confidence">Inte startad</span></div>
+            <p id="scan-summary">Dela ett träningsbräde eller öppna en lokal träningsbild för att granska pjäsförslagen.</p>
+            <div id="piece-readout" class="review-board" role="group" aria-label="Granskningsbräde" hidden></div>
+            <div id="square-editor" class="reader-controls" hidden>
+              <p id="square-details" class="scan-caveat"></p>
+              <label>Ändra vald ruta <select id="square-piece" class="secondary-button"></select></label>
+              <button id="close-square-editor" type="button" class="secondary-button">Stäng rutdetaljer</button>
+            </div>
+            <p class="scan-caveat">Gul kant visar bildosäkerhet. Blå kant visar en manuell korrigering. En prick visar ett obekräftat förslag.</p>
+            <p class="reader-status" id="rule-status" role="status">Regelkontroll väntar på en identifierad position.</p>
+            <div class="reader-controls">
+              <button type="button" class="primary-button" id="confirm-board" disabled>Bekräfta alla förslag</button>
+              <button type="button" class="secondary-button" id="transfer-start-position">Ersätt med startställning</button>
+            </div>
+          </section>
           <form id="analysis-transfer" class="scan-results" hidden>
             <h2>Överför granskad ställning</h2>
             <p class="scan-caveat">Välj sida vid draget. Ange kända FEN-uppgifter. Standardvärdena skapar en ny träningsställning utan rockadrätt eller en passant och med räknarna 0 och 1.</p>
@@ -115,14 +131,11 @@
                 <label><input type="checkbox" name="castling" value="q"> Svart lång</label>
               </div>
             </fieldset>
-            <p class="scan-caveat">Använd startställningsknappen endast före första draget. Den blir tillgänglig när alla pjäser har granskats och står på sina startrutor.</p>
             <div class="reader-controls">
-              <button type="button" class="secondary-button" id="transfer-start-position" disabled>Fyll i startställning</button>
               <button type="submit" class="primary-button">Öppna i träningsanalys</button>
             </div>
             <p id="transfer-status" class="reader-status" role="status"></p>
           </form>
-          <section class="scan-results" aria-labelledby="scan-title"><div class="scan-heading"><div><p class="eyebrow">AVLÄSNING</p><h2 id="scan-title">Position på skärmen</h2></div><span class="scan-confidence" id="scan-confidence">Inte startad</span></div><div class="scan-summary" id="scan-summary">När en delad skärm är aktiv visas här om brädet hittas, dess orientering och pjäskandidater.</div><p class="reader-status" id="rule-status" role="status" aria-live="polite">Regelkontroll väntar på en identifierad position.</p><ul class="piece-readout" id="piece-readout" aria-live="polite"></ul><p class="scan-caveat">M visar mallmatchning och G skillnaden mot näst bästa klass. De är bildpoäng, inte sannolikheter. T visar bakgrundsmatch för tom ruta. Osäkra rutor förblir markerade tills de säkras eller korrigeras manuellt. chess.js kontrollerar kungar och lagliga drag.</p></section>
         </div>
       </section>
       <section class="view destination-view" data-view="training" id="traning" aria-labelledby="training-title" hidden>
