@@ -150,6 +150,7 @@
       transferStatus.textContent = 'Startställningen identifierad. FEN-uppgifterna för första draget är ifyllda och kan ändras.';
     }
     drawBoard(latestSquares);
+    $('transfer-heading').focus();
   }
   confirmBoard.addEventListener('click', () => {
     if (confirmBoard.disabled || frozen) return;
@@ -369,8 +370,10 @@
     rulesStatus.textContent = 'Startställningen är vald.';
     rulesStatus.dataset.kind = 'success';
   });
-  transfer.addEventListener('submit', event => {
+  let sending = false;
+  transfer.addEventListener('submit', async event => {
     event.preventDefault();
+    if (sending) return;
     try {
       if (!approvedPlacement) throw new Error('Brädet måste vara granskat och godkänt.');
       if (!ack.checked) throw new Error('Bekräfta träningsanvändningen ovan.');
@@ -379,8 +382,12 @@
       const fen = [approvedPlacement, options.get('turn'), castling, options.get('enPassant').trim(),
         options.get('halfmove'), options.get('fullmove')].join(' ');
       global.PositionRules.readAnalysis(fen);
-      if (event.submitter === send) {
-        if (!global.trainingSession?.active) throw new Error('Starta en analyssession först.');
+      if (event.submitter?.id !== 'open-in-training') {
+        const confirmedRevision = revision;
+        sending = true;
+        const active = global.trainingSession.active || await global.trainingSession.startFromReader();
+        if (confirmedRevision !== revision || !ack.checked) return;
+        if (!active) throw new Error($('reader-session-status').textContent || 'Vänta tills den pågående analysen är klar och försök igen.');
         global.loadTrainingFen(fen);
         rereadNow();
         importStatus.hidden = false;
@@ -394,10 +401,12 @@
     } catch (error) {
       transferStatus.dataset.kind = 'error';
       transferStatus.textContent = 'Ställningen kunde inte överföras. ' + error.message;
+    } finally {
+      sending = false;
     }
   });
   document.addEventListener('mp-session-state', () => {
-    send.hidden = !global.trainingSession.active;
+    send.textContent = global.trainingSession.active ? 'Skicka till analyssession' : 'Analysera granskad ställning';
     importStatus.hidden = true;
   });
   start.addEventListener('click', startShare); stop.addEventListener('click', stopShare); ack.addEventListener('change', controls); calibrate.addEventListener('click', calibrateStart); clearCalibration.addEventListener('click', clearTemplates); reread.addEventListener('click', rereadNow);

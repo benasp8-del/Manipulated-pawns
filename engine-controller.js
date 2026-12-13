@@ -116,7 +116,7 @@
     const cells = game.board().flatMap((row, r) => row.map((piece, c) =>
       ({ piece, coordinate: 'abcdefgh'[c] + (8-r), light: (r+c)%2 === 0 })));
     if (flipped) cells.reverse();
-    for (const { piece, coordinate, light } of cells) {
+    for (const [index, { piece, coordinate, light }] of cells.entries()) {
       const square = node('button', 'analysis-square ' + (light ? 'light' : 'dark'));
       square.type = 'button';
       square.dataset.square = coordinate;
@@ -134,6 +134,16 @@
         }, { once: true });
         image.src = url.href;
         square.append(image);
+      }
+      if (index % 8 === 0) {
+        const rank = node('span', 'analysis-coordinate analysis-rank', coordinate[1]);
+        rank.setAttribute('aria-hidden', 'true');
+        square.append(rank);
+      }
+      if (index >= 56) {
+        const file = node('span', 'analysis-coordinate analysis-file', coordinate[0]);
+        file.setAttribute('aria-hidden', 'true');
+        square.append(file);
       }
       boardEl.append(square);
     }

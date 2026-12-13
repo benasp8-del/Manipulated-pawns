@@ -108,6 +108,7 @@
     current.popup?.close();
     fallback.replaceChildren();
     fallback.hidden = true;
+    $('reader-session-progress').hidden = true;
     showWindowStatus('Analyssessionen är avslutad.');
     syncSessionControls();
   }
@@ -119,6 +120,14 @@
     const request = new AbortController();
     current.request = request;
     const find = field => current.panel.querySelector('[data-session-' + field + ']');
+    const showProgress = (text, state) => {
+      find('status').textContent = text;
+      find('status').dataset.state = state;
+      const readerProgress = $('reader-session-progress');
+      readerProgress.hidden = false;
+      readerProgress.dataset.state = state;
+      readerProgress.textContent = text + (current.waiting ? '' : ' ' + find('source').textContent);
+    };
     find('result').hidden = true;
     for (const field of ['best', 'score', 'alternatives']) find(field).replaceChildren();
     find('meter').value = 0;
@@ -128,24 +137,25 @@
     if (current.waiting) {
       find('source').textContent = 'Positionskälla: väntar på granskad import.';
       find('fen').textContent = 'Ingen ställning har överförts.';
-      find('status').textContent = current.paused ? 'Pausad.' : 'Granska brädet och skicka en ställning från skärmläsningen.';
+      showProgress(current.paused ? 'Pausad.' : 'Väntar på en granskad ställning.', 'waiting');
       return;
     }
-    find('source').textContent = 'Positionskälla: ' + sources[source] + '.';
+    find('source').textContent = 'Positionskälla: ' + sources[source] + '.' +
+      (source === 'import' ? ' Gäller senaste överföringen.' : '');
     let chess;
     try { chess = position(); }
     catch (error) {
-      find('status').textContent = 'Ogiltig ställning. ' + error.message;
+      showProgress('Ogiltig ställning. ' + error.message, 'error');
       return;
     }
     const exactFen = chess.fen({ forceEnpassantSquare: true });
     find('fen').textContent = exactFen;
     find('summary').textContent = 'Du spelar ' + color(current.side).toLowerCase() + '. ' + color(chess.turn()) + ' vid draget.';
     if (current.paused || chess.isGameOver()) {
-      find('status').textContent = current.paused ? 'Pausad.' : chess.isCheckmate() ? 'Schackmatt.' : chess.isStalemate() ? 'Patt.' : 'Remi enligt ställningen.';
+      showProgress(current.paused ? 'Pausad.' : chess.isCheckmate() ? 'Schackmatt.' : chess.isStalemate() ? 'Patt.' : 'Remi enligt ställningen.', 'waiting');
       return;
     }
-    find('status').textContent = 'Analyserar aktuell ställning …';
+    showProgress('Analyserar ställningen …', 'running');
     window.StockfishEngine.analyze(exactFen, { depth: 14, multiPv: 4, signal: request.signal }).then(result => {
       if (request.signal.aborted) return;
       const moveFor = uci => {
@@ -175,10 +185,10 @@
         alternatives.append(item);
       }
       find('hint').textContent = 'Titta på pjäsen på ' + best.from + ' och vilka rutor den kan nå.';
-      find('status').textContent = 'Analys klar · djup ' + line.depth;
+      showProgress('Analys klar · djup ' + line.depth, 'ready');
       find('result').hidden = false;
     }).catch(error => {
-      if (!request.signal.aborted) find('status').textContent = 'Analysen misslyckades. ' + error.message;
+      if (!request.signal.aborted) showProgress('Analysen misslyckades. ' + error.message, 'error');
     });
   }
 
@@ -244,26 +254,25 @@
     update();
     if (!popup) panel.querySelector('h2').focus();
   }
-  async function startSession(event) {
-    if (opening) return;
+  async function startSession(fromReader, focusExisting = true) {
+    if (opening || [...starts].every(start => start.disabled)) return false;
     if (session?.popup?.closed) end();
     if (session) {
-      if (session.popup) session.popup.focus();
-      else { session.panel.scrollIntoView({ block: 'start' }); session.panel.querySelector('h2').focus(); }
-      return;
+      if (focusExisting && session.popup) session.popup.focus();
+      else if (focusExisting) { session.panel.scrollIntoView({ block: 'start' }); session.panel.querySelector('h2').focus(); }
+      return true;
     }
-    const fromReader = event.currentTarget.id === 'start-reader-session';
     const readerSide = document.querySelector('input[name="player-side"]:checked');
     const player = fromReader ? { white: 'w', black: 'b' }[readerSide?.value] : side.value;
     if (!player) {
       showWindowStatus('Välj vit eller svart innan du startar sessionen.');
       (fromReader ? document.querySelector('input[name="player-side"]') : side).focus();
-      return;
+      return false;
     }
     if (fromReader && !$('fairplay-confirm').checked) {
       showWindowStatus('Bekräfta träningsanvändningen innan du startar sessionen.');
       $('fairplay-confirm').focus();
-      return;
+      return false;
     }
     const display = $(fromReader ? 'reader-session-mode' : 'session-mode').value;
     opening = true;
@@ -277,8 +286,9 @@
       opening = false;
       syncSessionControls();
     }
+    return Boolean(session);
   }
-  for (const start of starts) start.addEventListener('click', startSession);
+  for (const start of starts) start.addEventListener('click', () => startSession(start.id === 'start-reader-session'));
   document.addEventListener('mp-route', event => {
     if (session?.popup || !session) return;
     if (event.detail === 'reader') $('reader-session-slot').append(fallback);
@@ -293,5 +303,8 @@
     update();
   });
   window.addEventListener('pagehide', end);
-  window.trainingSession = { get active() { return Boolean(session); } };
+  window.trainingSession = {
+    get active() { return Boolean(session); },
+    startFromReader: () => startSession(true, false)
+  };
 }());

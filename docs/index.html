@@ -7,8 +7,8 @@
   <meta name="description" content="Manipulated Pawns — ett lugnt och fokuserat utrymme för schackträning.">
   <title>Manipulated Pawns — Schackanalys</title>
   <link rel="icon" type="image/svg+xml" href="knight-favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=27514fa76fc1">
-  <script type="module" src="app-loader.js?v=27514fa76fc1"></script>
+  <link rel="stylesheet" href="styles.css?v=c6e03c40c55b">
+  <script type="module" src="app-loader.js?v=c6e03c40c55b"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -27,7 +27,7 @@
       <div class="sidebar-bottom">
         <div class="sidebar-note"><span class="status-dot"></span><span>Din träning, i din takt.</span></div>
         <a class="nav-link settings-link" href="#installningar" data-route="settings"><span>⚙</span> Inställningar</a>
-        <div class="version">Byggversion <strong data-build-version>27514fa76fc1</strong></div>
+        <div class="version">Byggversion <strong data-build-version>c6e03c40c55b</strong></div>
       </div>
     </aside>
 
@@ -103,6 +103,7 @@
             <button type="button" class="secondary-button" id="start-reader-session" data-session-start>Starta analyssession</button>
           </div>
           <p id="reader-session-status" class="reader-status" role="status" data-window-status hidden></p>
+          <p id="reader-session-progress" class="reader-status" role="status" hidden></p>
           <div id="reader-session-slot"></div>
           <p id="reader-import-status" class="reader-status" role="status" hidden></p>
           <div class="reader-calibration"><button class="secondary-button" id="calibrate-start" type="button" disabled>Kalibrera från startställning</button><button class="secondary-button" id="clear-calibration" type="button" disabled>Rensa kalibrering</button><button class="secondary-button" id="redo-scan" type="button" disabled>Läs av igen</button><span id="calibration-state" role="status">Ingen pjässtil kalibrerad</span></div>
@@ -125,7 +126,7 @@
             </div>
           </section>
           <form id="analysis-transfer" class="scan-results" hidden>
-            <h2>Överför granskad ställning</h2>
+            <h2 id="transfer-heading" tabindex="-1">Överför granskad ställning</h2>
             <p class="scan-caveat">Välj sida vid draget. Ange kända FEN-uppgifter. Standardvärdena skapar en ny träningsställning utan rockadrätt eller en passant och med räknarna 0 och 1.</p>
             <div class="reader-controls">
               <label>Sida vid draget <select class="secondary-button" name="turn" required><option value="">Välj</option><option value="w">Vit</option><option value="b">Svart</option></select></label>
@@ -142,11 +143,11 @@
                 <label><input type="checkbox" name="castling" value="q"> Svart lång</label>
               </div>
             </fieldset>
-            <div class="reader-controls">
-              <button type="submit" class="primary-button">Öppna i träningsanalys</button>
-              <button type="submit" class="primary-button" id="send-to-session" hidden>Skicka granskad ställning till analyssession</button>
-            </div>
             <p id="transfer-status" class="reader-status" role="status"></p>
+            <div class="reader-controls reader-transfer-actions">
+              <button type="submit" class="primary-button" id="send-to-session">Analysera granskad ställning</button>
+              <button type="submit" class="secondary-button" id="open-in-training">Öppna träningsbrädet</button>
+            </div>
           </form>
         </div>
       </section>
@@ -185,9 +186,12 @@
           <template id="session-panel-template">
             <div class="session-panel">
               <h2 tabindex="-1">Analyssession</h2>
-              <p data-session-summary></p>
-              <p data-session-mode-label></p>
-              <p data-session-source></p>
+              <div class="session-meta">
+                <p data-session-summary></p>
+                <p data-session-mode-label></p>
+              </div>
+              <p class="session-source" data-session-source></p>
+              <p class="session-progress" data-session-status role="status"></p>
               <div class="session-tabs" role="group" aria-label="Sessionens flikar">
                 <button type="button" class="secondary-button" data-session-tab="analysis" aria-pressed="true">Analys</button>
                 <button type="button" class="secondary-button" data-session-tab="hints" aria-pressed="false">Ledtrådar</button>
@@ -195,7 +199,6 @@
                 <button type="button" class="secondary-button" data-session-tab="settings" aria-pressed="false">Inställningar</button>
               </div>
               <section data-session-view="analysis">
-                <p data-session-status role="status"></p>
                 <div data-session-result hidden>
                   <div class="session-evaluation">
                     <p class="session-best-label">Bästa drag</p>
@@ -212,7 +215,7 @@
               <section data-session-view="hints" hidden><p data-session-hint></p></section>
               <section data-session-view="gpt" hidden><p>Manipulated GPT är under utveckling.</p></section>
               <section data-session-view="settings" hidden><p>Spelarfärgen gäller tills sessionen avslutas.</p></section>
-              <div class="session-tabs">
+              <div class="session-actions">
                 <button type="button" class="secondary-button" data-session-pause>Pausa</button>
                 <button type="button" class="secondary-button" data-session-end>Avsluta session</button>
               </div>
@@ -250,7 +253,7 @@
             <div class="setting-row"><div><h2>Öka kontrasten</h2><p>Gör text och kanter tydligare.</p></div><button class="switch-button" type="button" role="switch" id="contrast-toggle" aria-checked="false"><span class="switch-track"><span class="switch-knob"></span></span><span class="switch-state">Av</span></button></div>
             <div class="setting-row"><div><h2>Minska rörelser</h2><p>Stäng av animerade övergångar.</p></div><button class="switch-button" type="button" role="switch" id="motion-toggle" aria-checked="false"><span class="switch-track"><span class="switch-knob"></span></span><span class="switch-state">Av</span></button></div>
             <div class="setting-actions"><span>Inställningarna sparas på den här enheten.</span><button class="secondary-button" type="button" id="reset-settings">Återställ</button></div>
-            <p class="fen-help">Byggversion <strong data-build-version>27514fa76fc1</strong></p>
+            <p class="fen-help">Byggversion <strong data-build-version>c6e03c40c55b</strong></p>
           </div>
         </div>
       </section>
