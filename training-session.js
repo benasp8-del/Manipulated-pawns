@@ -5,6 +5,8 @@
   const side = $('session-side'), start = $('start-training-session'), fallback = $('session-fallback');
   const promotion = $('promotion-controls');
   const inline = $('session-inline');
+  const normalPopup = $('session-popup');
+  let opening = false;
   let game, gameFen, selected, pendingMove, session;
   const color = value => value === 'w' ? 'Vit' : 'Svart';
   const position = () => window.PositionRules.readAnalysis(fen.value);
@@ -67,6 +69,7 @@
     fallback.hidden = true;
     side.disabled = false;
     inline.disabled = false;
+    normalPopup.disabled = false;
     start.textContent = 'Starta analyssession';
     moveStatus.textContent = 'Analyssessionen är avslutad.';
     window.refreshTrainingEngineButtons();
@@ -131,8 +134,19 @@
     });
   }
 
-  function openPanel() {
-    const popup = inline.checked ? null : window.open('', '_blank', 'popup,width=320,height=600,resizable=yes,scrollbars=yes');
+  async function openPanel() {
+    let popup = null, pip = false, pipFailed = false;
+    if (!inline.checked && !normalPopup.checked && window.documentPictureInPicture?.requestWindow) {
+      try {
+        popup = await window.documentPictureInPicture.requestWindow({ width: 320, height: 600 });
+        pip = true;
+      } catch {
+        pipFailed = true;
+      }
+    }
+    if (!inline.checked && !popup) {
+      popup = window.open('', '_blank', 'popup,width=320,height=600,resizable=yes,scrollbars=yes');
+    }
     let mount = fallback;
     if (popup) {
       const doc = popup.document;
@@ -146,14 +160,18 @@
       mount = doc.body;
     } else {
       fallback.hidden = false;
-      moveStatus.textContent = inline.checked ? 'Analyssessionen visas under träningsbrädet.' :
+      moveStatus.textContent = inline.checked ? 'Analyssessionen visas under träningsbrädet.' : pipFailed ?
+        'Bild-i-bild och popup kunde inte öppnas. Analyssessionen visas under träningsbrädet.' :
         'Popupen blockerades. Analyssessionen visas under träningsbrädet.';
     }
     mount.replaceChildren($('session-panel-template').content.cloneNode(true));
     const panel = mount.firstElementChild;
-    session = { side: side.value, panel, popup, paused: false };
+    const current = { side: side.value, panel, popup, paused: false };
+    session = current;
+    if (popup) moveStatus.textContent = pip ? 'Analyssessionen visas i bild-i-bild.' : 'Analyssessionen visas i en vanlig popup.';
     side.disabled = true;
     inline.disabled = true;
+    normalPopup.disabled = true;
     start.textContent = popup ? 'Visa analyssession' : 'Visa analyspanel';
     panel.addEventListener('click', event => {
       const button = event.target.closest('button');
@@ -169,12 +187,16 @@
         for (const view of panel.querySelectorAll('[data-session-view]')) view.hidden = view.dataset.sessionView !== button.dataset.sessionTab;
       }
     });
-    if (popup) session.monitor = setInterval(() => { if (popup.closed) end(); }, 400);
+    if (popup) {
+      popup.addEventListener('pagehide', () => { if (session === current) end(); }, { once: true });
+      current.monitor = setInterval(() => { if (popup.closed && session === current) end(); }, 400);
+    }
     window.refreshTrainingEngineButtons();
     update();
     if (!popup) panel.querySelector('h2').focus();
   }
-  start.addEventListener('click', () => {
+  start.addEventListener('click', async () => {
+    if (opening) return;
     if (session?.popup?.closed) end();
     if (session) {
       if (session.popup) session.popup.focus();
@@ -186,7 +208,13 @@
       side.focus();
       return;
     }
-    openPanel();
+    opening = true;
+    side.disabled = inline.disabled = normalPopup.disabled = true;
+    try { await openPanel(); }
+    finally {
+      opening = false;
+      if (!session) side.disabled = inline.disabled = normalPopup.disabled = false;
+    }
   });
   document.addEventListener('mp-training-position', () => {
     if (fen.value.trim() !== gameFen) game = null;
