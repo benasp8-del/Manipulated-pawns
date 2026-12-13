@@ -182,7 +182,7 @@
       doc.title = 'Manipulated Pawns · Analyssession';
       const css = doc.createElement('link'), viewport = doc.createElement('meta');
       viewport.name = 'viewport'; viewport.content = 'width=device-width, initial-scale=1';
-      css.rel = 'stylesheet'; css.href = new URL('./styles.css', window.location.href).href;
+      css.rel = 'stylesheet'; css.href = document.querySelector('link[rel="stylesheet"]').href;
       doc.head.append(viewport, css);
       doc.body.className = 'session-window';
       mount = doc.body;

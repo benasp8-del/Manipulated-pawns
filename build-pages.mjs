@@ -1,4 +1,5 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,13 +50,22 @@ if (existsSync(out)) {
   checkOutput(out);
 }
 
+const releaseHash = createHash('sha256');
+for (const name of ['app-loader.js', 'engine-controller.js', 'training-session.js', 'styles.css']) {
+  releaseHash.update(readFileSync(join(root, name)));
+}
+const release = releaseHash.digest('hex').slice(0, 16);
 let bytes = 0;
 for (const name of files) {
   const source = join(root, name === 'CBURNETT_NOTICES.md' ? cBurnett : name);
   const dest = join(out, name);
-  const content = readFileSync(source);
+  const content = name === 'index.html'
+    ? Buffer.from(readFileSync(source, 'utf8')
+      .replace('href="styles.css"', 'href="styles.css?v=' + release + '"')
+      .replace('src="app-loader.js"', 'src="app-loader.js?v=' + release + '"'))
+    : readFileSync(source);
   mkdirSync(dirname(dest), { recursive: true });
-  if (!existsSync(dest) || !content.equals(readFileSync(dest))) copyFileSync(source, dest);
+  if (!existsSync(dest) || !content.equals(readFileSync(dest))) writeFileSync(dest, content);
   bytes += content.length;
   console.log(`docs/${name}`);
 }

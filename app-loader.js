@@ -1,6 +1,7 @@
 import { Chess } from './chess.js';
 
 window.Chess = Chess;
+const release = new URL(import.meta.url).search;
 await import('./board-vision.js');
 await import('./position-rules.js');
 try {
@@ -10,6 +11,6 @@ try {
   console.warn('Lokala pjäsreferenser kunde inte läsas; använd manuell kalibrering.', error);
 }
 await import('./screen-reader.js');
-await import('./engine-controller.js');
-await import('./training-session.js');
+await import('./engine-controller.js' + release);
+await import('./training-session.js' + release);
 await import('./app.js');
