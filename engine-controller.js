@@ -102,22 +102,37 @@
   if (!fenInput) return;
   const boardEl = document.getElementById('analysis-board'), output = document.getElementById('analysis-output'), status = document.getElementById('analysis-status'), version = document.getElementById('engine-version'), runButton = document.getElementById('run-stockfish'), startButton = document.getElementById('load-start-position');
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-  const SYMBOLS = { w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' }, b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' } };
+  const pieceAssets = new URL('./ml-prototype/assets/pieces/cburnett/', global.location.href);
+  let flipped = false;
   const PIECES_SV = { p: 'bonde', n: 'springare', b: 'löpare', r: 'torn', q: 'dam', k: 'kung' };
   function node(tag, className, text) { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; }
   function setStatus(text, kind = 'info') { status.textContent = text; status.dataset.kind = kind; }
   function readPosition(fen = fenInput.value.trim()) { return global.PositionRules.readAnalysis(fen); }
   function renderBoard(game) {
     boardEl.replaceChildren();
-    const rows = game.board();
-    rows.forEach((row, r) => row.forEach((piece, c) => {
-      const square = node('button', 'analysis-square ' + ((r + c) % 2 === 0 ? 'light' : 'dark'), piece ? SYMBOLS[piece.color][piece.type] : '');
+    const cells = game.board().flatMap((row, r) => row.map((piece, c) =>
+      ({ piece, coordinate: 'abcdefgh'[c] + (8-r), light: (r+c)%2 === 0 })));
+    if (flipped) cells.reverse();
+    for (const { piece, coordinate, light } of cells) {
+      const square = node('button', 'analysis-square ' + (light ? 'light' : 'dark'));
       square.type = 'button';
-      square.dataset.square = 'abcdefgh'[c] + (8-r);
+      square.dataset.square = coordinate;
       square.setAttribute('aria-label', square.dataset.square + ', ' + (piece ? PIECES_SV[piece.type] + (piece.color === 'w' ? ' vit' : ' svart') : 'tom ruta'));
+      if (piece) {
+        const image = node('img');
+        image.src = new URL('Chess_' + piece.type + (piece.color === 'w' ? 'l' : 'd') + 't45.svg', pieceAssets).href;
+        image.alt = '';
+        image.draggable = false;
+        square.append(image);
+      }
       boardEl.append(square);
-    }));
+    }
   }
+  document.getElementById('flip-analysis-board').addEventListener('click', () => {
+    flipped = !flipped;
+    if (positionValid) renderBoard(readPosition());
+    document.dispatchEvent(new Event('mp-training-board-redrawn'));
+  });
   function clearOutput(message = 'Analysresultat visas här.') { output.replaceChildren(node('h3', 'analysis-subtitle', 'Motorresultat'), node('p', 'analysis-placeholder', message)); }
   function scoreForWhite(item, turn) { return item.scoreType === 'cp' ? (turn === 'w' ? item.score : -item.score) : (turn === 'w' ? item.score : -item.score); }
   function formatScore(item, turn) {
@@ -205,18 +220,18 @@
     document.getElementById('start-training-session').disabled = analyzing;
   }
   global.refreshTrainingEngineButtons = updateButtons;
-  function updatePosition() {
+  function updatePosition({ played = false } = {}) {
     positionRevision++;
     positionValid = previewPosition();
     version.textContent = global.StockfishEngine.name;
     clearOutput();
     updateButtons();
-    document.dispatchEvent(new Event('mp-training-position'));
+    document.dispatchEvent(new CustomEvent('mp-training-position', { detail: { played } }));
   }
   global.loadTrainingFen = (fen, { played = false } = {}) => {
     readPosition(fen);
     fenInput.value = fen;
-    updatePosition();
+    updatePosition({ played });
     if (!played) setStatus('Granskad träningsställning överförd.', 'success');
   };
   startButton.addEventListener('click', () => { fenInput.value = START_FEN; updatePosition(); });
@@ -225,7 +240,7 @@
     if (analyzing || global.trainingSession?.active) return;
     const revision = positionRevision, fen = fenInput.value.trim().replace(/\s+/g, ' ');
     let game;
-    try { game = readPosition(fen); renderBoard(game); }
+    try { game = readPosition(fen); }
     catch (error) { setStatus('Ogiltig FEN: ' + error.message, 'error'); return; }
     if (game.isCheckmate()) {
       const matedSide = game.turn() === 'w' ? 'vit' : 'svart';

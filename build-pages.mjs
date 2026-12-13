@@ -11,6 +11,8 @@ const files = [
   'reader-resize.mjs', 'screen-reader.js',
   'CHESS_JS_LICENSE.txt', 'STOCKFISH_NOTICES.md', 'CBURNETT_NOTICES.md',
   'assets/logo.png/Minimalistiskt schackmärke med riddare.png',
+  ...[...'kqrbnp'].flatMap(piece => ['l', 'd'].map(color =>
+    'ml-prototype/assets/pieces/cburnett/Chess_' + piece + color + 't45.svg')),
   'ml-prototype/refine_geometry.mjs', 'ml-prototype/cnn-v3/V3B/piece-cnn.onnx',
   'vendor/fonts/dm-mono-400.woff2', 'vendor/fonts/dm-mono-500.woff2',
   'vendor/fonts/dm-sans.woff2', 'vendor/fonts/manrope.woff2',

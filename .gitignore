@@ -36,6 +36,7 @@
 !/ml-prototype/assets/pieces/cburnett/
 /ml-prototype/assets/pieces/cburnett/*
 !/ml-prototype/assets/pieces/cburnett/LICENSE.md
+!/ml-prototype/assets/pieces/cburnett/Chess_[kqrbnp][ld]t45.svg
 !/ml-prototype/cnn-v3/
 /ml-prototype/cnn-v3/*
 !/ml-prototype/cnn-v3/V3B/
@@ -92,6 +93,7 @@
 !/docs/STOCKFISH_NOTICES.md
 !/docs/CBURNETT_NOTICES.md
 !/docs/assets/logo.png/Minimalistiskt schackmärke med riddare.png
+!/docs/ml-prototype/assets/pieces/cburnett/Chess_[kqrbnp][ld]t45.svg
 !/docs/ml-prototype/refine_geometry.mjs
 !/docs/ml-prototype/cnn-v3/V3B/piece-cnn.onnx
 !/docs/vendor/fonts/dm-mono-400.woff2

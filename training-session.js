@@ -4,21 +4,36 @@
   const fen = $('analysis-fen'), board = $('analysis-board'), moveStatus = $('training-move-status');
   const side = $('session-side'), start = $('start-training-session'), fallback = $('session-fallback');
   const promotion = $('promotion-controls');
-  const inline = $('session-inline');
-  const normalPopup = $('session-popup');
+  const mode = $('session-mode'), windowStatus = $('session-window-status');
   let opening = false;
-  let game, gameFen, selected, pendingMove, session;
+  let game, gameFen, selected, pendingMove, lastMove, session;
   const color = value => value === 'w' ? 'Vit' : 'Svart';
   const position = () => window.PositionRules.readAnalysis(fen.value);
+  const tileAt = square => board.querySelector('[data-square="' + square + '"]');
+
+  function showMarks() {
+    for (const tile of board.children) {
+      tile.removeAttribute('aria-pressed');
+      delete tile.dataset.target;
+      tile.toggleAttribute('data-last-move', Boolean(lastMove &&
+        (tile.dataset.square === lastMove.from || tile.dataset.square === lastMove.to)));
+    }
+    if (!selected || !game) return;
+    tileAt(selected)?.setAttribute('aria-pressed', 'true');
+    for (const move of game.moves({ square: selected, verbose: true })) {
+      tileAt(move.to).dataset.target = game.get(move.to) ? 'capture' : 'empty';
+    }
+  }
 
   function clearSelection() {
-    board.querySelector('[aria-pressed]')?.removeAttribute('aria-pressed');
     selected = pendingMove = null;
     promotion.hidden = true;
+    showMarks();
   }
   function play(move) {
     try {
       const made = game.move(move);
+      lastMove = made;
       gameFen = game.fen();
       window.loadTrainingFen(gameFen, { played: true });
       moveStatus.textContent = made.san + ' spelades. ' + color(game.turn()) + ' vid draget.';
@@ -35,9 +50,11 @@
       if (!game || gameFen !== fen.value.trim()) { game = position(); gameFen = fen.value.trim(); }
     } catch { clearSelection(); return; }
     if (game.get(square)?.color === game.turn()) {
+      const deselect = selected === square;
       clearSelection();
+      if (deselect) { moveStatus.textContent = ''; return; }
       selected = square;
-      tile.setAttribute('aria-pressed', 'true');
+      showMarks();
       moveStatus.textContent = square + ' vald. Välj en målruta.';
       return;
     }
@@ -54,6 +71,10 @@
     }
     play(move);
   });
+  board.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { clearSelection(); moveStatus.textContent = ''; }
+  });
+  document.addEventListener('mp-training-board-redrawn', showMarks);
   $('confirm-promotion').addEventListener('click', () => {
     if (pendingMove) play({ ...pendingMove, promotion: $('training-promotion').value });
   });
@@ -68,10 +89,9 @@
     fallback.replaceChildren();
     fallback.hidden = true;
     side.disabled = false;
-    inline.disabled = false;
-    normalPopup.disabled = false;
+    mode.disabled = false;
     start.textContent = 'Starta analyssession';
-    moveStatus.textContent = 'Analyssessionen är avslutad.';
+    windowStatus.textContent = 'Analyssessionen är avslutad.';
     window.refreshTrainingEngineButtons();
   }
 
@@ -83,6 +103,7 @@
     current.request = request;
     const find = field => current.panel.querySelector('[data-session-' + field + ']');
     find('result').hidden = true;
+    find('fen').textContent = 'Ingen giltig ställning.';
     find('hint').textContent = 'Ledtråden visas när analysen är klar.';
     let chess;
     try { chess = position(); }
@@ -92,6 +113,7 @@
       return;
     }
     const exactFen = chess.fen({ forceEnpassantSquare: true });
+    find('fen').textContent = exactFen;
     find('summary').textContent = 'Du spelar ' + color(current.side).toLowerCase() + '. ' + color(chess.turn()) + ' vid draget.';
     if (current.paused || chess.isGameOver()) {
       find('status').textContent = current.paused ? 'Pausad.' : chess.isCheckmate() ? 'Schackmatt.' : chess.isStalemate() ? 'Patt.' : 'Remi enligt ställningen.';
@@ -135,16 +157,22 @@
   }
 
   async function openPanel() {
-    let popup = null, pip = false, pipFailed = false;
-    if (!inline.checked && !normalPopup.checked && window.documentPictureInPicture?.requestWindow) {
-      try {
-        popup = await window.documentPictureInPicture.requestWindow({ width: 320, height: 600 });
-        pip = true;
-      } catch {
-        pipFailed = true;
+    let popup = null, pip = false, reason = '';
+    const display = mode.value;
+    if (display === 'auto') {
+      if (!window.isSecureContext) reason = 'Bild-i-bild kräver en säker webbläsarkontext.';
+      else if (!window.documentPictureInPicture?.requestWindow) {
+        reason = 'Document Picture-in-Picture är inte tillgängligt i den här webbläsarkontexten.';
+      } else {
+        try {
+          popup = await window.documentPictureInPicture.requestWindow({ width: 320, height: 600 });
+          pip = true;
+        } catch (error) {
+          reason = 'Bild-i-bild kunde inte öppnas (' + error.name + '). ' + error.message;
+        }
       }
     }
-    if (!inline.checked && !popup) {
+    if (display !== 'inline' && !popup) {
       popup = window.open('', '_blank', 'popup,width=320,height=600,resizable=yes,scrollbars=yes');
     }
     let mount = fallback;
@@ -160,18 +188,18 @@
       mount = doc.body;
     } else {
       fallback.hidden = false;
-      moveStatus.textContent = inline.checked ? 'Analyssessionen visas under träningsbrädet.' : pipFailed ?
-        'Bild-i-bild och popup kunde inte öppnas. Analyssessionen visas under träningsbrädet.' :
-        'Popupen blockerades. Analyssessionen visas under träningsbrädet.';
     }
     mount.replaceChildren($('session-panel-template').content.cloneNode(true));
     const panel = mount.firstElementChild;
     const current = { side: side.value, panel, popup, paused: false };
     session = current;
-    if (popup) moveStatus.textContent = pip ? 'Analyssessionen visas i bild-i-bild.' : 'Analyssessionen visas i en vanlig popup.';
+    windowStatus.hidden = false;
+    windowStatus.textContent = [reason, pip ? 'Analyssessionen visas i bild-i-bild.' : popup
+      ? 'Analyssessionen visas i en vanlig popup.' : display === 'inline'
+        ? 'Analyssessionen visas under träningsbrädet.' : 'Popupen blockerades. Analyssessionen visas under träningsbrädet.']
+      .filter(Boolean).join(' ');
     side.disabled = true;
-    inline.disabled = true;
-    normalPopup.disabled = true;
+    mode.disabled = true;
     start.textContent = popup ? 'Visa analyssession' : 'Visa analyspanel';
     panel.addEventListener('click', event => {
       const button = event.target.closest('button');
@@ -209,15 +237,19 @@
       return;
     }
     opening = true;
-    side.disabled = inline.disabled = normalPopup.disabled = true;
+    side.disabled = mode.disabled = true;
     try { await openPanel(); }
+    catch (error) {
+      windowStatus.hidden = false;
+      windowStatus.textContent = 'Analyssessionen kunde inte öppnas. ' + error.message;
+    }
     finally {
       opening = false;
-      if (!session) side.disabled = inline.disabled = normalPopup.disabled = false;
+      if (!session) side.disabled = mode.disabled = false;
     }
   });
-  document.addEventListener('mp-training-position', () => {
-    if (fen.value.trim() !== gameFen) game = null;
+  document.addEventListener('mp-training-position', event => {
+    if (!event.detail.played) { game = null; lastMove = null; }
     clearSelection();
     moveStatus.textContent = '';
     update();

@@ -158,9 +158,9 @@
             <div class="analysis-actions">
               <label>Din färg <select class="secondary-button" id="session-side"><option value="">Välj färg</option><option value="w">Vit</option><option value="b">Svart</option></select></label>
               <button class="primary-button" id="start-training-session" type="button">Starta analyssession</button>
-              <label><input id="session-inline" type="checkbox"> Använd integrerad panel</label>
-              <label><input id="session-popup" type="checkbox"> Använd vanlig popup</label>
+              <label>Analysfönster <select id="session-mode" class="secondary-button"><option value="auto">Automatiskt (bild-i-bild först)</option><option value="popup">Vanlig popup</option><option value="inline">Integrerad panel</option></select></label>
             </div>
+            <p id="session-window-status" class="reader-status" role="status" hidden></p>
             <p class="fen-help">Spela på träningsbrädet genom att välja en pjäs och sedan en målruta. Analyssessionen använder det lokala brädet och granskade FEN-ställningar.</p>
             <p id="training-move-status" class="fen-help" role="status"></p>
             <div id="promotion-controls" class="analysis-actions" hidden>
@@ -169,7 +169,7 @@
             </div>
             <p class="analysis-status reader-status" id="analysis-status" role="status" aria-live="polite">Redo. Ange en position och starta analysen.</p>
             <div class="analysis-layout">
-              <div><h3 class="analysis-subtitle">Testställning</h3><div class="analysis-board" id="analysis-board" role="group" aria-label="Schackställning från FEN"></div></div>
+              <div><h3 class="analysis-subtitle">Testställning</h3><div class="analysis-board" id="analysis-board" role="group" aria-label="Schackställning från FEN"></div><button id="flip-analysis-board" type="button" class="secondary-button">Vänd brädet</button></div>
               <div class="analysis-output" id="analysis-output" aria-live="polite"><h3 class="analysis-subtitle">Motorresultat</h3><p class="analysis-placeholder">Analysresultat visas här.</p></div>
             </div>
           </section>
@@ -187,13 +187,18 @@
               <section data-session-view="analysis">
                 <p data-session-status role="status"></p>
                 <div data-session-result hidden>
-                  <p class="analysis-best" data-session-best></p>
-                  <p data-session-score></p>
-                  <label>Vit fördel <meter min="-6" max="6" value="0" data-session-meter></meter></label>
+                  <div class="session-evaluation">
+                    <p class="session-best-label">Bästa drag</p>
+                    <p class="analysis-best" data-session-best></p>
+                    <p data-session-score></p>
+                    <meter aria-label="Värdering ur vits perspektiv" min="-6" max="6" value="0" data-session-meter></meter>
+                    <div class="session-meter-labels"><span>Svart fördel</span><span>Vit fördel</span></div>
+                  </div>
                   <h3>Alternativa drag</h3>
                   <ol data-session-alternatives></ol>
                 </div>
               </section>
+              <details class="session-position"><summary>Analyserad ställning (FEN)</summary><code data-session-fen></code></details>
               <section data-session-view="hints" hidden><p data-session-hint></p></section>
               <section data-session-view="gpt" hidden><p>Manipulated GPT är under utveckling.</p></section>
               <section data-session-view="settings" hidden><p>Spelarfärgen gäller tills sessionen avslutas.</p></section>
