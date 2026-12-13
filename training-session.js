@@ -2,10 +2,13 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const fen = $('analysis-fen'), board = $('analysis-board'), moveStatus = $('training-move-status');
-  const side = $('session-side'), start = $('start-training-session'), fallback = $('session-fallback');
+  const side = $('session-side'), fallback = $('session-fallback');
   const promotion = $('promotion-controls');
-  const mode = $('session-mode'), windowStatus = $('session-window-status');
+  const starts = document.querySelectorAll('[data-session-start]');
+  const modes = document.querySelectorAll('[data-session-mode]');
+  const sources = { board: 'Eget träningsbräde', fen: 'Manuellt angiven FEN', import: 'Fryst, granskad import från skärmläsningen' };
   let opening = false;
+  let source = 'board';
   let game, gameFen, selected, pendingMove, lastMove, session;
   const color = value => value === 'w' ? 'Vit' : 'Svart';
   const position = () => window.PositionRules.readAnalysis(fen.value);
@@ -35,7 +38,7 @@
       const made = game.move(move);
       lastMove = made;
       gameFen = game.fen();
-      window.loadTrainingFen(gameFen, { played: true });
+      window.loadTrainingFen(gameFen, { source: 'board', played: true });
       moveStatus.textContent = made.san + ' spelades. ' + color(game.turn()) + ' vid draget.';
       board.querySelector('[data-square="' + made.to + '"]')?.focus();
     } catch {
@@ -79,6 +82,23 @@
     if (pendingMove) play({ ...pendingMove, promotion: $('training-promotion').value });
   });
 
+  function showWindowStatus(message) {
+    for (const status of document.querySelectorAll('[data-window-status]')) {
+      status.hidden = !message;
+      status.textContent = message;
+    }
+  }
+
+  function syncSessionControls() {
+    side.disabled = opening || Boolean(session);
+    for (const mode of modes) mode.disabled = side.disabled;
+    for (const start of starts) {
+      start.textContent = session ? 'Visa analyssession' : 'Starta analyssession';
+    }
+    window.refreshTrainingEngineButtons();
+    document.dispatchEvent(new Event('mp-session-state'));
+  }
+
   function end() {
     const current = session;
     if (!current) return;
@@ -88,11 +108,8 @@
     current.popup?.close();
     fallback.replaceChildren();
     fallback.hidden = true;
-    side.disabled = false;
-    mode.disabled = false;
-    start.textContent = 'Starta analyssession';
-    windowStatus.textContent = 'Analyssessionen är avslutad.';
-    window.refreshTrainingEngineButtons();
+    showWindowStatus('Analyssessionen är avslutad.');
+    syncSessionControls();
   }
 
   function update() {
@@ -103,12 +120,21 @@
     current.request = request;
     const find = field => current.panel.querySelector('[data-session-' + field + ']');
     find('result').hidden = true;
+    for (const field of ['best', 'score', 'alternatives']) find(field).replaceChildren();
+    find('meter').value = 0;
     find('fen').textContent = 'Ingen giltig ställning.';
     find('hint').textContent = 'Ledtråden visas när analysen är klar.';
+    find('summary').textContent = 'Du spelar ' + color(current.side).toLowerCase() + '.';
+    if (current.waiting) {
+      find('source').textContent = 'Positionskälla: väntar på granskad import.';
+      find('fen').textContent = 'Ingen ställning har överförts.';
+      find('status').textContent = current.paused ? 'Pausad.' : 'Granska brädet och skicka en ställning från skärmläsningen.';
+      return;
+    }
+    find('source').textContent = 'Positionskälla: ' + sources[source] + '.';
     let chess;
     try { chess = position(); }
     catch (error) {
-      find('summary').textContent = 'Du spelar ' + color(current.side).toLowerCase() + '.';
       find('status').textContent = 'Ogiltig ställning. ' + error.message;
       return;
     }
@@ -156,10 +182,9 @@
     });
   }
 
-  async function openPanel() {
+  async function openPanel(display, player, fromReader) {
     let popup = null, pip = false, reason = '';
-    const display = mode.value;
-    if (display === 'auto') {
+    if (display === 'pip') {
       if (!window.isSecureContext) reason = 'Bild-i-bild kräver en säker webbläsarkontext.';
       else if (!window.documentPictureInPicture?.requestWindow) {
         reason = 'Document Picture-in-Picture är inte tillgängligt i den här webbläsarkontexten.';
@@ -172,7 +197,7 @@
         }
       }
     }
-    if (display !== 'inline' && !popup) {
+    if (display === 'popup') {
       popup = window.open('', '_blank', 'popup,width=320,height=600,resizable=yes,scrollbars=yes');
     }
     let mount = fallback;
@@ -187,20 +212,17 @@
       doc.body.className = 'session-window';
       mount = doc.body;
     } else {
+      $(fromReader ? 'reader-session-slot' : 'training-session-slot').append(fallback);
       fallback.hidden = false;
     }
     mount.replaceChildren($('session-panel-template').content.cloneNode(true));
     const panel = mount.firstElementChild;
-    const current = { side: side.value, panel, popup, paused: false };
+    const current = { side: player, panel, popup, paused: false, waiting: fromReader };
     session = current;
-    windowStatus.hidden = false;
-    windowStatus.textContent = [reason, pip ? 'Analyssessionen visas i bild-i-bild.' : popup
-      ? 'Analyssessionen visas i en vanlig popup.' : display === 'inline'
-        ? 'Analyssessionen visas under träningsbrädet.' : 'Popupen blockerades. Analyssessionen visas under träningsbrädet.']
-      .filter(Boolean).join(' ');
-    side.disabled = true;
-    mode.disabled = true;
-    start.textContent = popup ? 'Visa analyssession' : 'Visa analyspanel';
+    const modeLabel = pip ? 'Bild-i-bild (flytande)' : popup ? 'Vanlig popup (sidofönster)' : 'Integrerad panel';
+    if (display === 'popup' && !popup) reason = 'Webbläsaren blockerade popupfönstret.';
+    panel.querySelector('[data-session-mode-label]').textContent = 'Fönsterläge: ' + modeLabel + '.';
+    showWindowStatus([reason, 'Fönsterläge: ' + modeLabel + '.'].filter(Boolean).join(' '));
     panel.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button) return;
@@ -219,11 +241,10 @@
       popup.addEventListener('pagehide', () => { if (session === current) end(); }, { once: true });
       current.monitor = setInterval(() => { if (popup.closed && session === current) end(); }, 400);
     }
-    window.refreshTrainingEngineButtons();
     update();
     if (!popup) panel.querySelector('h2').focus();
   }
-  start.addEventListener('click', async () => {
+  async function startSession(event) {
     if (opening) return;
     if (session?.popup?.closed) end();
     if (session) {
@@ -231,24 +252,41 @@
       else { session.panel.scrollIntoView({ block: 'start' }); session.panel.querySelector('h2').focus(); }
       return;
     }
-    if (!side.value) {
-      moveStatus.textContent = 'Välj vit eller svart innan du startar sessionen.';
-      side.focus();
+    const fromReader = event.currentTarget.id === 'start-reader-session';
+    const readerSide = document.querySelector('input[name="player-side"]:checked');
+    const player = fromReader ? { white: 'w', black: 'b' }[readerSide?.value] : side.value;
+    if (!player) {
+      showWindowStatus('Välj vit eller svart innan du startar sessionen.');
+      (fromReader ? document.querySelector('input[name="player-side"]') : side).focus();
       return;
     }
+    if (fromReader && !$('fairplay-confirm').checked) {
+      showWindowStatus('Bekräfta träningsanvändningen innan du startar sessionen.');
+      $('fairplay-confirm').focus();
+      return;
+    }
+    const display = $(fromReader ? 'reader-session-mode' : 'session-mode').value;
     opening = true;
-    side.disabled = mode.disabled = true;
-    try { await openPanel(); }
+    side.disabled = true;
+    for (const mode of modes) mode.disabled = true;
+    try { await openPanel(display, player, fromReader); }
     catch (error) {
-      windowStatus.hidden = false;
-      windowStatus.textContent = 'Analyssessionen kunde inte öppnas. ' + error.message;
+      showWindowStatus('Analyssessionen kunde inte öppnas. ' + error.message);
     }
     finally {
       opening = false;
-      if (!session) side.disabled = mode.disabled = false;
+      syncSessionControls();
     }
+  }
+  for (const start of starts) start.addEventListener('click', startSession);
+  document.addEventListener('mp-route', event => {
+    if (session?.popup || !session) return;
+    if (event.detail === 'reader') $('reader-session-slot').append(fallback);
+    if (event.detail === 'training') $('training-session-slot').append(fallback);
   });
   document.addEventListener('mp-training-position', event => {
+    source = event.detail.source;
+    if (session) session.waiting = false;
     if (!event.detail.played) { game = null; lastMove = null; }
     clearSelection();
     moveStatus.textContent = '';

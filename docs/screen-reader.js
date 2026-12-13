@@ -15,7 +15,7 @@
   const experimental = $('experimental-reader'), direction = $('training-orientation'), file = $('training-image');
   const method = $('reader-method');
   const transfer = $('analysis-transfer'), transferStatus = $('transfer-status');
-  const transferStart = $('transfer-start-position'), transferSubmit = transfer.querySelector('[type="submit"]');
+  const transferStart = $('transfer-start-position'), send = $('send-to-session'), importStatus = $('reader-import-status');
   const [startPlacement, startTurn, , startEnPassant, startHalfmove, startFullmove] = new global.Chess().fen().split(' ');
   let approvedPlacement = '';
   let localImage = null, busy = false, revision = 0, queued = false, reviewBlocked = false;
@@ -136,10 +136,9 @@
     timer = 0;
     approvedPlacement = placement;
     transfer.hidden = false;
-    transferSubmit.disabled = false;
     confirmBoard.disabled = true;
     controls();
-    transferStatus.textContent = 'Ställningen är fryst. Ange FEN-uppgifter och öppna i träningsanalys.';
+    transferStatus.textContent = 'Ställningen är fryst. Ange FEN-uppgifter och överför den.';
     transferStatus.dataset.kind = 'success';
     if (placement === startPlacement) {
       const fields = transfer.elements;
@@ -219,7 +218,7 @@
       small.width = Math.max(1, Math.round(w * ratio)); small.height = Math.max(1, Math.round(h * ratio));
       sctx.drawImage(source, 0, 0, small.width, small.height);
       const image = sctx.getImageData(0, 0, small.width, small.height), coarse = global.BoardVision.detectBoard(image);
-      const reader = await import('./experimental-reader.mjs');
+      const reader = await import('./experimental-reader.mjs' + new URL(import.meta.url).search);
       const result = coarse ? await reader.analyze(image, coarse, templates, direction.value) :
         { squares: [], blocked: true, warning: 'Inget bräde hittades. Dela en större träningsvy.' };
       if (current !== revision || !experimental.checked) return;
@@ -380,11 +379,26 @@
       const fen = [approvedPlacement, options.get('turn'), castling, options.get('enPassant').trim(),
         options.get('halfmove'), options.get('fullmove')].join(' ');
       global.PositionRules.readAnalysis(fen);
-      global.openTrainingPosition(fen);
+      if (event.submitter === send) {
+        if (!global.trainingSession?.active) throw new Error('Starta en analyssession först.');
+        global.loadTrainingFen(fen);
+        rereadNow();
+        importStatus.hidden = false;
+        importStatus.textContent = stream
+          ? 'Granskad ställning skickad. Skärmdelningen fortsätter och nästa ställning kan granskas.'
+          : 'Granskad ställning skickad till analyssessionen.';
+      } else {
+        global.openTrainingPosition(fen);
+        if (stream) rereadNow();
+      }
     } catch (error) {
       transferStatus.dataset.kind = 'error';
       transferStatus.textContent = 'Ställningen kunde inte överföras. ' + error.message;
     }
+  });
+  document.addEventListener('mp-session-state', () => {
+    send.hidden = !global.trainingSession.active;
+    importStatus.hidden = true;
   });
   start.addEventListener('click', startShare); stop.addEventListener('click', stopShare); ack.addEventListener('change', controls); calibrate.addEventListener('click', calibrateStart); clearCalibration.addEventListener('click', clearTemplates); reread.addEventListener('click', rereadNow);
   document.querySelectorAll('input[name="player-side"]').forEach(input => input.addEventListener('change', controls));

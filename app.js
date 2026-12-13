@@ -48,7 +48,7 @@
   function renderRoute(route) {
     if (!Object.hasOwn(routeHashes, route)) route = 'home';
     currentRoute = route;
-    if (route !== 'reader' && typeof window.stopScreenReader === 'function') window.stopScreenReader();
+    if (route !== 'reader' && !(route === 'training' && window.trainingSession?.active)) window.stopScreenReader?.();
     views.forEach(view => {
       const visible = view.dataset.view === route;
       view.hidden = !visible;
@@ -64,6 +64,7 @@
       }
     });
     window.scrollTo({ top: 0, behavior: settings.reduceMotion ? 'instant' : 'smooth' });
+    document.dispatchEvent(new CustomEvent('mp-route', { detail: route }));
   }
 
   function navigate(route, options) {

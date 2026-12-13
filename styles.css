@@ -51,7 +51,7 @@
 #session-fallback { margin-top: 16px; }
 #promotion-controls[hidden] { display: none; }
 .analysis-square { position: relative; padding: 0; border: 0; cursor: pointer; touch-action: manipulation; }
-.analysis-square img { display: block; width: 88%; height: 88%; object-fit: contain; pointer-events: none; }
+.analysis-square img { display: block; width: 88%; height: 88%; object-fit: contain; pointer-events: none; forced-color-adjust: none; }
 .analysis-square[data-last-move] { box-shadow: inset 0 0 0 3px #98b75c; }
 .analysis-square[data-target]::after { content: ''; position: absolute; border-radius: 50%; pointer-events: none; }
 .analysis-square[data-target="empty"]::after { width: 24%; aspect-ratio: 1; background: #10251899; }

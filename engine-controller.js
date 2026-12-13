@@ -103,6 +103,8 @@
   const boardEl = document.getElementById('analysis-board'), output = document.getElementById('analysis-output'), status = document.getElementById('analysis-status'), version = document.getElementById('engine-version'), runButton = document.getElementById('run-stockfish'), startButton = document.getElementById('load-start-position');
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   const pieceAssets = new URL('./ml-prototype/assets/pieces/cburnett/', global.location.href);
+  const assetVersion = new URL(import.meta.url).search;
+  const assetsStatus = document.getElementById('training-assets-status');
   let flipped = false;
   const PIECES_SV = { p: 'bonde', n: 'springare', b: 'löpare', r: 'torn', q: 'dam', k: 'kung' };
   function node(tag, className, text) { const el = document.createElement(tag); if (className) el.className = className; if (text !== undefined) el.textContent = text; return el; }
@@ -110,6 +112,7 @@
   function readPosition(fen = fenInput.value.trim()) { return global.PositionRules.readAnalysis(fen); }
   function renderBoard(game) {
     boardEl.replaceChildren();
+    assetsStatus.hidden = true;
     const cells = game.board().flatMap((row, r) => row.map((piece, c) =>
       ({ piece, coordinate: 'abcdefgh'[c] + (8-r), light: (r+c)%2 === 0 })));
     if (flipped) cells.reverse();
@@ -120,9 +123,16 @@
       square.setAttribute('aria-label', square.dataset.square + ', ' + (piece ? PIECES_SV[piece.type] + (piece.color === 'w' ? ' vit' : ' svart') : 'tom ruta'));
       if (piece) {
         const image = node('img');
-        image.src = new URL('Chess_' + piece.type + (piece.color === 'w' ? 'l' : 'd') + 't45.svg', pieceAssets).href;
+        const url = new URL('Chess_' + piece.type + (piece.color === 'w' ? 'l' : 'd') + 't45.svg', pieceAssets);
+        url.search = assetVersion;
         image.alt = '';
         image.draggable = false;
+        image.addEventListener('error', () => {
+          if (!image.isConnected) return;
+          assetsStatus.hidden = false;
+          assetsStatus.textContent = 'Kunde inte ladda pjäsbilden för ' + square.getAttribute('aria-label') + ' (' + url.pathname.split('/').pop() + ').';
+        }, { once: true });
+        image.src = url.href;
         square.append(image);
       }
       boardEl.append(square);
@@ -217,25 +227,25 @@
   let positionRevision = 0, analyzing = false, positionValid = false;
   function updateButtons() {
     runButton.disabled = analyzing || !positionValid || Boolean(global.trainingSession?.active);
-    document.getElementById('start-training-session').disabled = analyzing;
+    for (const button of document.querySelectorAll('[data-session-start]')) button.disabled = analyzing;
   }
   global.refreshTrainingEngineButtons = updateButtons;
-  function updatePosition({ played = false } = {}) {
+  function updatePosition({ source = 'fen', played = false } = {}) {
     positionRevision++;
     positionValid = previewPosition();
     version.textContent = global.StockfishEngine.name;
     clearOutput();
     updateButtons();
-    document.dispatchEvent(new CustomEvent('mp-training-position', { detail: { played } }));
+    document.dispatchEvent(new CustomEvent('mp-training-position', { detail: { source, played } }));
   }
-  global.loadTrainingFen = (fen, { played = false } = {}) => {
+  global.loadTrainingFen = (fen, { source = 'import', played = false } = {}) => {
     readPosition(fen);
     fenInput.value = fen;
-    updatePosition({ played });
-    if (!played) setStatus('Granskad träningsställning överförd.', 'success');
+    updatePosition({ source, played });
+    if (source === 'import') setStatus('Granskad träningsställning överförd.', 'success');
   };
-  startButton.addEventListener('click', () => { fenInput.value = START_FEN; updatePosition(); });
-  fenInput.addEventListener('input', updatePosition);
+  startButton.addEventListener('click', () => { fenInput.value = START_FEN; updatePosition({ source: 'board' }); });
+  fenInput.addEventListener('input', () => updatePosition());
   runButton.addEventListener('click', async () => {
     if (analyzing || global.trainingSession?.active) return;
     const revision = positionRevision, fen = fenInput.value.trim().replace(/\s+/g, ' ');
@@ -268,5 +278,5 @@
       version.textContent = 'Motorfel'; setStatus('Kunde inte analysera: ' + error.message, 'error'); clearOutput('Kontrollera att vendor/stockfish-filerna finns och att sidan körs via localhost eller HTTPS.');
     } finally { analyzing = false; updateButtons(); }
   });
-  updatePosition();
+  updatePosition({ source: 'board' });
 }(window));

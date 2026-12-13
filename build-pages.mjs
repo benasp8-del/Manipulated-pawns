@@ -51,10 +51,10 @@ if (existsSync(out)) {
 }
 
 const releaseHash = createHash('sha256');
-for (const name of ['app-loader.js', 'engine-controller.js', 'training-session.js', 'styles.css']) {
-  releaseHash.update(readFileSync(join(root, name)));
+for (const name of files.filter(name => /\.(html|m?js|css|json|svg)$/.test(name))) {
+  releaseHash.update(readFileSync(join(root, name), 'utf8').replaceAll('\r\n', '\n'));
 }
-const release = releaseHash.digest('hex').slice(0, 16);
+const release = releaseHash.digest('hex').slice(0, 12);
 let bytes = 0;
 for (const name of files) {
   const source = join(root, name === 'CBURNETT_NOTICES.md' ? cBurnett : name);
@@ -62,7 +62,8 @@ for (const name of files) {
   const content = name === 'index.html'
     ? Buffer.from(readFileSync(source, 'utf8')
       .replace('href="styles.css"', 'href="styles.css?v=' + release + '"')
-      .replace('src="app-loader.js"', 'src="app-loader.js?v=' + release + '"'))
+      .replace('src="app-loader.js"', 'src="app-loader.js?v=' + release + '"')
+      .replaceAll('data-build-version>Lokal utveckling', 'data-build-version>' + release))
     : readFileSync(source);
   mkdirSync(dirname(dest), { recursive: true });
   if (!existsSync(dest) || !content.equals(readFileSync(dest))) writeFileSync(dest, content);
