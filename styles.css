@@ -64,6 +64,11 @@
   [data-session-alternatives] { grid-template-columns: 1fr; }
 }
 .reader-transfer-actions .primary-button { white-space: normal; }
+.coach-panel { max-width: 720px; }
+.coach-panel li { margin-block: 6px; }
+.coach-panel input { max-width: 100%; }
+.coach-panel .session-position { margin-block: 12px; }
+.coach-panel #coach-status { color: var(--accent); }
 #session-fallback { margin-top: 16px; }
 #promotion-controls[hidden] { display: none; }
 .analysis-square { position: relative; padding: 0; border: 0; cursor: pointer; touch-action: manipulation; }

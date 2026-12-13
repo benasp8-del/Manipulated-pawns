@@ -236,6 +236,7 @@
     panel.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button) return;
+      if (button.hasAttribute('data-session-coach')) { window.openChessCoach(); window.focus(); }
       if (button.hasAttribute('data-session-end')) end();
       if (button.hasAttribute('data-session-pause') && session) {
         session.paused = !session.paused;
@@ -305,6 +306,14 @@
   window.addEventListener('pagehide', end);
   window.trainingSession = {
     get active() { return Boolean(session); },
+    get positionSource() { return sources[source]; },
+    pause() {
+      if (!session || session.paused) return false;
+      session.paused = true;
+      session.panel.querySelector('[data-session-pause]').textContent = 'Återuppta';
+      update();
+      return true;
+    },
     startFromReader: () => startSession(true, false)
   };
 }());

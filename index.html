@@ -22,7 +22,7 @@
         <a class="nav-link active" href="#hem" data-route="home" aria-current="page"><span>⌂</span> Översikt</a>
         <a class="nav-link" href="#traning" data-route="training"><span>♟</span> Träningsanalys <span class="nav-arrow">↗</span></a>
         <a class="nav-link" href="#screen-reading" data-route="reader"><span>▧</span> Skärmläsning <span class="soon-tag">NY</span></a>
-        <a class="nav-link" href="#manipulated-gpt" data-route="gpt"><span>♞</span> Manipulated GPT <span class="soon-tag">SENARE</span></a>
+        <a class="nav-link" href="#manipulated-gpt" data-route="gpt"><span>♞</span> Manipulated GPT</a>
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-note"><span class="status-dot"></span><span>Din träning, i din takt.</span></div>
@@ -89,8 +89,12 @@
           <details>
             <summary>Avancerade inställningar</summary>
             <label class="fairplay-check"><input id="experimental-reader" type="checkbox" checked> Använd CNN för pjäsavläsning. Avmarkera för mallbaserad avläsning.</label>
+            <label>CNN-modell <select id="reader-cnn-version" class="secondary-button"><option value="V3B">V3B (standard)</option><option value="V4B">V4B (experimentell)</option></select></label>
+            <label class="fairplay-check"><input id="learn-corrections" type="checkbox"> Spara bekräftade korrigeringar som träningsreferenser i den här webbläsaren.</label>
+            <p class="scan-caveat">Sparar pjässilhuetter, ljushet och godkänd pjäsplacering. När tre olika granskade ställningar stöder samma etikett kan den visas som ett separat förslag i rutdetaljerna.</p>
+            <div class="reader-controls"><button class="secondary-button" id="forget-corrections" type="button">Rensa träningsreferenser</button><span id="learn-status" role="status"></span></div>
           </details>
-          <p id="reader-method" class="scan-caveat" role="status">Vald metod: CNN. Väntar på avläsning.</p>
+          <p id="reader-method" class="scan-caveat" role="status">Vald metod: CNN V3B. Väntar på avläsning.</p>
           <div id="experimental-controls">
             <label for="training-orientation">Brädets riktning</label>
             <select id="training-orientation" class="secondary-button"><option value="">Automatisk</option><option value="white-bottom">Vit längst ned</option><option value="black-bottom">Svart längst ned</option></select>
@@ -213,7 +217,7 @@
               </section>
               <details class="session-position"><summary>Analyserad ställning (FEN)</summary><code data-session-fen></code></details>
               <section data-session-view="hints" hidden><p data-session-hint></p></section>
-              <section data-session-view="gpt" hidden><p>Manipulated GPT är under utveckling.</p></section>
+              <section data-session-view="gpt" hidden><p>Öppna tränaren i huvudfönstret för att gå igenom den aktuella ställningen.</p><button class="secondary-button" type="button" data-session-coach>Öppna Manipulated GPT</button></section>
               <section data-session-view="settings" hidden><p>Spelarfärgen gäller tills sessionen avslutas.</p></section>
               <div class="session-actions">
                 <button type="button" class="secondary-button" data-session-pause>Pausa</button>
@@ -236,12 +240,31 @@
       </section>
 
       <section class="view destination-view" data-view="gpt" id="manipulated-gpt" aria-labelledby="gpt-title" hidden>
-        <header class="destination-topbar"><button class="back-button" type="button" data-route="home"><span aria-hidden="true">←</span> Tillbaka</button><span class="topbar-context">FRAMTIDA FUNKTION <span class="crumb">/</span> MANIPULATED GPT</span></header>
+        <header class="destination-topbar"><button class="back-button" type="button" data-route="home"><span aria-hidden="true">←</span> Tillbaka</button><span class="topbar-context">TRÄNING <span class="crumb">/</span> MANIPULATED GPT</span></header>
         <div class="destination-content">
-          <p class="eyebrow"><span class="eyebrow-line"></span> UNDER UTVECKLING</p>
           <h1 id="gpt-title">Manipulated <span>GPT.</span></h1>
-          <p class="analysis-intro">En framtida schacktränare för öppningar, analys av avslutade matcher, strategi och övningar.</p>
-          <div class="fairplay-notice"><strong>Kommer senare:</strong> ingen AI-modell eller extern tjänst är ansluten ännu.</div>
+          <p class="analysis-intro">Gå igenom en träningsställning med chess.js och Stockfish. Du kan använda det egna brädet eller en manuellt granskad import.</p>
+          <div class="analysis-panel coach-panel">
+            <p id="coach-source"></p>
+            <details class="session-position"><summary>Ställning (FEN)</summary><code id="coach-fen"></code></details>
+            <div class="analysis-actions">
+              <button type="button" class="primary-button" id="coach-analyze">Analysera ställningen</button>
+              <button type="button" class="secondary-button" id="coach-exercise">Öva på draget</button>
+            </div>
+            <p id="coach-status" role="status"></p>
+            <form id="coach-answer" hidden>
+              <label for="coach-move">Ditt drag (t.ex. e2e4 eller e4)</label>
+              <input id="coach-move" class="secondary-button" maxlength="12" required autocomplete="off">
+              <button class="secondary-button" type="submit">Kontrollera drag</button>
+            </form>
+            <div id="coach-result" hidden>
+              <h2>Verifierade schackfakta</h2>
+              <ul id="coach-facts"></ul>
+              <button type="button" class="secondary-button" id="coach-explain">Förklara med lokal språkmodell</button>
+              <p id="coach-language" class="fen-help">Tillgängligt om webbläsaren har en färdiginstallerad lokal modell.</p>
+              <p id="coach-explanation" hidden></p>
+            </div>
+          </div>
         </div>
       </section>
       <section class="view destination-view" data-view="settings" id="installningar" aria-labelledby="settings-title" hidden>

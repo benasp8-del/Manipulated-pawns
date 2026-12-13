@@ -13,6 +13,7 @@
   let selectedSquare = '', frozen = false;
 
   const experimental = $('experimental-reader'), direction = $('training-orientation'), file = $('training-image');
+  const cnnVersion = $('reader-cnn-version');
   const method = $('reader-method');
   const transfer = $('analysis-transfer'), transferStatus = $('transfer-status');
   const transferStart = $('transfer-start-position'), send = $('send-to-session'), importStatus = $('reader-import-status');
@@ -36,7 +37,7 @@
   function controls() { start.disabled = !side() || !ack.checked || Boolean(stream); stop.disabled = !stream; file.disabled = Boolean(stream); calibrate.disabled = frozen || experimental.checked || !stream || !lastImage || !lastBoard; clearCalibration.disabled = !templates; reread.disabled = !stream && !localImage; calibrationLabel.textContent = templates ? 'Lokalt mallbibliotek · ' + Object.values(templates).reduce((n, a) => n + a.length, 0) + ' pjäsreferenser' : 'Ingen pjässtil kalibrerad'; }
   function say(message, kind) { status.textContent = message; status.dataset.kind = kind || 'info'; }
   function waitingMethod() {
-    method.textContent = 'Vald metod: ' + (experimental.checked ? 'CNN' : 'Mallbaserad avläsning') + '. Väntar på avläsning.';
+    method.textContent = 'Vald metod: ' + (experimental.checked ? 'CNN ' + cnnVersion.value : 'Mallbaserad avläsning') + '. Väntar på avläsning.';
   }
   function correctionPiece(value) { const tuple = codes[value]; return tuple ? { color: tuple[0], type: tuple[1] } : null; }
   const options = [['auto', 'Automatisk'], ['empty', 'Tom'], ...Object.entries(codes)
@@ -91,8 +92,11 @@
     const label = piece => piece ? optionsLabel(piece) : 'saknas';
     const score = value => Number.isFinite(value) ? value.toFixed(2) : '–';
     const manual = corrections.get(selectedSquare)?.value;
+    const learned = $('learn-corrections').checked && global.CorrectionLearning.suggest(cell);
+    const labelOf = value => value === 'empty' ? 'Tom' : label(correctionPiece(value));
     details.textContent = selectedSquare + ' · Rått förslag: ' + (cell.occupied ? label(cell.piece) : 'Tom') +
-      (manual ? ' · Din korrigering: ' + (manual === 'empty' ? 'Tom' : label(correctionPiece(manual))) : '') +
+      (manual ? ' · Din korrigering: ' + labelOf(manual) : '') +
+      (learned && !manual ? ' · Lokalt förslag: ' + labelOf(learned.label) + ' (' + learned.support + ' granskade ställningar)' : '') +
       ' · Bildpoäng M ' + score(cell.matchScore) + ' · Marginal G ' + score(cell.marginScore) +
       ' · Upptagenhet ' + score(cell.sample?.occupancy) +
       (cell.cnnScore == null ? '' : ' · CNN ' + score(cell.cnnScore) + ' · Mall: ' + label(cell.templatePiece)) +
@@ -253,7 +257,8 @@
       sctx.drawImage(source, 0, 0, small.width, small.height);
       const image = sctx.getImageData(0, 0, small.width, small.height), coarse = global.BoardVision.detectBoard(image);
       const reader = await import('./experimental-reader.mjs' + new URL(import.meta.url).search);
-      const result = coarse ? await reader.analyze(image, coarse, templates, direction.value) :
+      const variant = cnnVersion.value;
+      const result = coarse ? await reader.analyze(image, coarse, templates, direction.value, undefined, variant) :
         { squares: [], blocked: true, warning: 'Inget bräde hittades. Dela en större träningsvy.' };
       if (current !== revision || !experimental.checked) return;
       lastImage = image;
@@ -286,7 +291,7 @@
         summary.textContent = result.warning;
         rulesStatus.textContent = 'Ingen position kan godkännas.';
       }
-      method.textContent = result.method === 'cnn' ? 'Använd metod: CNN.' :
+      method.textContent = result.method === 'cnn' ? 'Använd metod: CNN ' + variant + '.' :
         result.method === 'templates' ? 'Använd metod: mallar (reserv). ' + result.warning :
           'CNN kunde inte köras. ' + result.warning;
       confidence.textContent = Math.round(performance.now()-started) + ' ms';
@@ -400,6 +405,17 @@
     rulesStatus.dataset.kind = 'success';
   });
   let sending = false;
+  function updateLearningStatus() {
+    $('learn-status').textContent = global.CorrectionLearning.count() + ' lokalt sparade exempel.';
+    updateEditor();
+  }
+  $('learn-corrections').addEventListener('change', updateLearningStatus);
+  $('forget-corrections').addEventListener('click', () => {
+    const cleared = global.CorrectionLearning.clear();
+    updateLearningStatus();
+    if (!cleared) $('learn-status').textContent = 'Minnet rensades för sessionen. Webbläsaren nekade åtkomst till sparade data.';
+  });
+  updateLearningStatus();
   transfer.addEventListener('submit', async event => {
     event.preventDefault();
     if (sending) return;
@@ -411,6 +427,11 @@
       const fen = [approvedPlacement, options.get('turn'), castling, options.get('enPassant').trim(),
         options.get('halfmove'), options.get('fullmove')].join(' ');
       global.PositionRules.readAnalysis(fen);
+      const learn = () => {
+        if (!$('learn-corrections').checked) return;
+        global.CorrectionLearning.learn(corrections.values(), approvedPlacement);
+        updateLearningStatus();
+      };
       if (event.submitter?.id !== 'open-in-training') {
         const confirmedRevision = revision;
         sending = true;
@@ -418,12 +439,14 @@
         if (confirmedRevision !== revision || !ack.checked) return;
         if (!active) throw new Error($('reader-session-status').textContent || 'Vänta tills den pågående analysen är klar och försök igen.');
         global.loadTrainingFen(fen);
+        learn();
         rereadNow();
         importStatus.hidden = false;
         importStatus.textContent = stream
           ? 'Granskad ställning skickad. Skärmdelningen fortsätter och nästa ställning kan granskas.'
           : 'Granskad ställning skickad till analyssessionen.';
       } else {
+        learn();
         global.openTrainingPosition(fen);
         if (stream) rereadNow();
       }
@@ -449,6 +472,10 @@
   direction.addEventListener('change', () => {
     resetReview();
     if (stream) rereadNow(); else if (localImage) scan();
+  });
+  cnnVersion.addEventListener('change', () => {
+    resetReview({ keepCorrections: true });
+    if (experimental.checked && (stream || localImage)) rereadNow();
   });
   file.addEventListener('change', async () => {
     if (!file.files[0] || stream) return;

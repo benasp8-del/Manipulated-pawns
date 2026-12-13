@@ -39,12 +39,22 @@ Stockfish och ONNX Runtime Web körs med en tråd, så publiceringen behöver in
 
 Använd analys endast på avslutade partier mot människor eller mot dator. Chess.com tillåter inte extern hjälp eller motoranalys i partier som pågår mot andra personer.
 
-Brädletaren söker ett 8×8-rutmönster, uppskattar orientering och jämför lokal silhuett, formproportioner och färg mot kalibreringsexemplar. Matchsäkerheten väger likheten mot bästa referens mot avståndet till nästa färg-/pjäsgrupp. Den är en matchpoäng, inte en statistiskt kalibrerad sannolikhet. Låg matchsäkerhet behåller den gula markeringen även när en automatisk kandidat visas. Väljaren uppdateras utan att DOM-kontrollen byggs om; manuella val gäller tills en ny brädposition observerats stabilt i två avläsningar. chess.js 1.4.0 (BSD-2-Clause) kontrollerar kungar och lagliga drag från senast godkända position.
+Brädletaren söker ett 8×8-rutmönster, uppskattar orientering och jämför lokal silhuett, formproportioner och färg mot kalibreringsexemplar. Matchsäkerheten väger likheten mot bästa referens mot avståndet till nästa färg-/pjäsgrupp. Poängen är okalibrerad. Låg matchsäkerhet behåller den gula markeringen även när en automatisk kandidat visas. Manuella korrigeringar markeras blått och finns kvar så länge samma ruta fortfarande matchar bilden som korrigerades. chess.js 1.4.0 (BSD-2-Clause) kontrollerar kungar och lagliga drag från senast godkända position.
 
 Träningsanalysen använder den lokalt paketerade Stockfish.js 19.0.2 lite single-threaded WebAssembly-motorn. `serve-local.js` är en inbyggd, beroendefri Node.js-server med korrekt `application/wasm`-typ. Se `STOCKFISH_NOTICES.md` och `vendor/stockfish/COPYING.txt` för licens och källor.
 
-Automatisk orientering och klassificering kan missa pjäser vid exempelvis animationer, markeringar eller skymda rutor. Bekräfta eller rätta varje upptagen och osäker ruta, välj vem som är vid draget och ange kända FEN-uppgifter. Välj **Öppna i träningsanalys** för att överföra en fryst ställning och avsluta skärmdelningen. Starta sedan Stockfish manuellt. FEN kan också redigeras direkt på träningssidan. Standardvärdena vid överföring ger en ny träningsställning utan rockadrätt eller en passant och med halvdrags- och hel­dragsräknarna 0 och 1.
+Automatisk orientering och klassificering kan missa pjäser vid exempelvis animationer, markeringar eller skymda rutor. Granska och bekräfta brädet, välj vem som är vid draget och ange kända FEN-uppgifter. **Analysera granskad ställning** skickar en fryst kopia till analyssessionen och lämnar skärmdelningen aktiv. FEN kan också redigeras direkt på träningssidan. Standardvärdena vid överföring ger en ny träningsställning utan rockadrätt eller en passant och med halvdrags- och hel­dragsräknarna 0 och 1.
 
 ## Regressionstest
 
 Kör `node tests/vision-regression.mjs`. Testet genererar lokala syntetiska bräden och rapporterar rätt, fel, missade och osäkra pjäser i startställning, mittspel, en ställning med många slagna pjäser och en kung i schack. Det verifierar också regelmotorn för lagliga/omöjliga drag samt slag, rockad, promotion och en passant. Syntetiska resultat bekräftar algoritmens grundflöde men ersätter inte validering mot skärmbilder från faktiska Chess.com-teman.
+
+## CNN V4 och Manipulated GPT
+
+V3B är standard. Välj **V4B (experimentell)** under Skärmläsning → Avancerade inställningar för att prova den högre upplösningen. Samma regelkontroll och manuella godkännande gäller för båda modellerna.
+
+**Spara bekräftade korrigeringar** är frivilligt. När en regelkontrollerad position överförs sparar webbläsaren silhuett, ljushet, etikett och pjäsplacering för de korrigerade rutorna med upptagenhetsdata. Nära referenser från tre olika granskade ställningar måste stödja samma etikett för att den ska föreslås i rutdetaljerna. Referenserna uppdaterar lokala förslag och skrivs aldrig in i CNN-vikterna. Knappen **Rensa träningsreferenser** tar bort dem. Testa minnet med `node tests/correction-learning.mjs`.
+
+**Manipulated GPT** tar den senaste FEN-ställningen på träningsbrädet, kontrollerar den med chess.js och använder lokal Stockfish för analys och dragövningar. En pågående analyssession pausas om tränaren behöver motorn. Den kan återupptas i analysfönstret. Knappen för språkmodell använder den lokala Prompt API-modellen om webbläsaren rapporterar att modellen är färdiginstallerad. Den skickar bara verifierade schackfakta till modellen. Den initierar ingen nedladdning. Grundtränaren fungerar utan språkmodellen.
+
+Se [V4-rapporten](ml-prototype/V4-REPORT.md) för reproduktion, mätvärden och utvärderingens begränsningar.

@@ -21,6 +21,8 @@
 !/position-rules.js
 !/reader-resize.mjs
 !/screen-reader.js
+!/correction-learning.js
+!/chess-coach.js
 !/assets/
 /assets/*
 !/assets/logo.png/
@@ -29,6 +31,15 @@
 !/ml-prototype/
 /ml-prototype/*
 !/ml-prototype/refine_geometry.mjs
+!/ml-prototype/train_v4.py
+!/ml-prototype/export_v4.py
+!/ml-prototype/diagnose_v4.py
+!/ml-prototype/V4-REPORT.md
+!/ml-prototype/cnn-v4/
+/ml-prototype/cnn-v4/*
+!/ml-prototype/cnn-v4/V4B/
+/ml-prototype/cnn-v4/V4B/*
+!/ml-prototype/cnn-v4/V4B/piece-cnn.onnx
 !/ml-prototype/assets/
 /ml-prototype/assets/*
 !/ml-prototype/assets/pieces/
@@ -45,6 +56,7 @@
 !/tests/
 /tests/*
 !/tests/vision-regression.mjs
+!/tests/correction-learning.mjs
 !/vendor/
 /vendor/*
 !/vendor/fonts/
@@ -89,6 +101,8 @@
 !/docs/position-rules.js
 !/docs/reader-resize.mjs
 !/docs/screen-reader.js
+!/docs/correction-learning.js
+!/docs/chess-coach.js
 !/docs/CHESS_JS_LICENSE.txt
 !/docs/STOCKFISH_NOTICES.md
 !/docs/CBURNETT_NOTICES.md
@@ -96,6 +110,7 @@
 !/docs/ml-prototype/assets/pieces/cburnett/Chess_[kqrbnp][ld]t45.svg
 !/docs/ml-prototype/refine_geometry.mjs
 !/docs/ml-prototype/cnn-v3/V3B/piece-cnn.onnx
+!/docs/ml-prototype/cnn-v4/V4B/piece-cnn.onnx
 !/docs/vendor/fonts/dm-mono-400.woff2
 !/docs/vendor/fonts/dm-mono-500.woff2
 !/docs/vendor/fonts/dm-sans.woff2

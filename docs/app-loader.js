@@ -9,7 +9,9 @@ try {
 } catch (error) {
   console.warn('Lokala pjäsreferenser kunde inte läsas; använd manuell kalibrering.', error);
 }
+await import('./correction-learning.js' + release);
 await import('./screen-reader.js' + release);
 await import('./engine-controller.js' + release);
 await import('./training-session.js' + release);
+await import('./chess-coach.js' + release);
 await import('./app.js' + release);

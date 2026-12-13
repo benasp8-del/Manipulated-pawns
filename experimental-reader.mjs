@@ -2,24 +2,31 @@ import { refineGeometry, resolveOrientation } from './ml-prototype/refine_geomet
 import { resizeRGB, squareBox } from './reader-resize.mjs';
 
 const runtime = new URL('./vendor/onnxruntime-web/', import.meta.url);
-const model = new URL('./ml-prototype/cnn-v3/V3B/piece-cnn.onnx', import.meta.url);
+const models = {
+  V3B: { url: './ml-prototype/cnn-v3/V3B/piece-cnn.onnx', size: 48 },
+  V4B: { url: './ml-prototype/cnn-v4/V4B/piece-cnn.onnx', size: 64 },
+};
 const labels = ['black', 'white'].flatMap(color =>
   ['bishop', 'king', 'knight', 'pawn', 'queen', 'rook'].map(type => ({ color, type })));
-let loaded;
+const loaded = new Map();
 
-async function load() {
+async function load(model) {
   const ort = await import(new URL('ort.wasm.min.mjs', runtime));
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmPaths = runtime.href;
-  const session = await ort.InferenceSession.create(model.href, { executionProviders: ['wasm'] });
+  const url = new URL(model.url, import.meta.url);
+  url.search = new URL(import.meta.url).search;
+  const session = await ort.InferenceSession.create(url.href, { executionProviders: ['wasm'] });
   return { ort, session };
 }
 
-export async function infer(input, count) {
+export async function infer(input, count, variant = 'V3B') {
   if (!count) return new Float32Array();
-  loaded ??= load().catch(error => { loaded = null; throw error; });
-  const { ort, session } = await loaded;
-  const output = await session.run({ image: new ort.Tensor('float32', input, [count, 3, 48, 48]) });
+  const model = models[variant];
+  if (!model) throw new Error('Okänd CNN-modell.');
+  if (!loaded.has(variant)) loaded.set(variant, load(model).catch(error => { loaded.delete(variant); throw error; }));
+  const { ort, session } = await loaded.get(variant);
+  const output = await session.run({ image: new ort.Tensor('float32', input, [count, 3, model.size, model.size]) });
   return output.logits.data;
 }
 
@@ -38,7 +45,7 @@ export function prepareCrop(pixels) {
   return buffer;
 }
 
-export async function analyze(image, coarse, templates, manual, inspectCrop) {
+export async function analyze(image, coarse, templates, manual, inspectCrop, variant = 'V3B') {
   const geometry = refineGeometry(image, coarse);
   const orientation = resolveOrientation(image, geometry, manual || undefined);
   if (!geometry.certain) return {
@@ -65,15 +72,19 @@ export async function analyze(image, coarse, templates, manual, inspectCrop) {
   const squares = BoardVision.analyzeSquares(gridCtx.getImageData(0, 0, 512, 512),
     { x: 0, y: 0, size: 512, orientation: orientation.value, orientationConfidence: 1 }, templates);
   const occupied = squares.map((cell, index) => ({ cell, index })).filter(item => item.cell.occupied);
-  const input = new Float32Array(occupied.length*3*48*48);
+  const size = models[variant].size, plane = size * size;
+  const input = new Float32Array(occupied.length*3*plane);
   occupied.forEach(({ index, cell }, i) => {
     const box = squareBox(image, geometry, index >> 3, index & 7, .12);
     const pixels = resizeRGB(image, box, 64, 'lanczos');
-    resample48(pixels, input, i);
-    inspectCrop?.(cell.square, box, pixels, input.subarray(i*6912,(i+1)*6912));
+    if (size === 48) resample48(pixels, input, i);
+    else for (let x = 0; x < plane; x++) for (let channel = 0; channel < 3; channel++) {
+      input[(i*3+channel)*plane+x] = pixels[x*4+channel]/255;
+    }
+    inspectCrop?.(cell.square, box, pixels, input.subarray(i*3*plane,(i+1)*3*plane));
   });
   let logits;
-  try { logits = await infer(input, occupied.length); }
+  try { logits = await infer(input, occupied.length, variant); }
   catch (error) {
     return { squares, geometry, orientation, method: 'templates', blocked: true,
       warning: 'CNN kunde inte köras. Reservförslag från mallarna visas. ' + error.message };

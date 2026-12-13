@@ -84,6 +84,7 @@
     window.loadTrainingFen(fen);
     navigate('training');
   };
+  window.openChessCoach = () => navigate('gpt');
 
   document.addEventListener('click', event => {
     const routeControl = event.target.closest('[data-route]');
