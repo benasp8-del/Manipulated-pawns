@@ -106,7 +106,7 @@
     luminances.sort((a, b) => a - b);
     const median = luminances.length ? luminances[Math.floor(luminances.length / 2)] : 0;
     const width = maxX >= minX ? maxX - minX + 1 : 0, height = maxY >= minY ? maxY - minY + 1 : 0;
-    return { mask, occupancy: changed / mask.length, minX, minY, maxX, maxY, aspect: height ? width / height : 0, colorTone: (median - luminance(bg)) / 255, grid: GRID };
+    return { mask, occupancy: changed / mask.length, minX, minY, maxX, maxY, aspect: height ? width / height : 0, colorTone: (median - luminance(bg)) / 255, foregroundTone: median / 255, grid: GRID };
   }
   function normalizedMask(mask, minX, minY, maxX, maxY) {
     const result = new Uint8Array(GRID * GRID), width = maxX - minX + 1, height = maxY - minY + 1;

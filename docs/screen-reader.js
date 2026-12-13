@@ -19,7 +19,8 @@
   const [startPlacement, startTurn, , startEnPassant, startHalfmove, startFullmove] = new global.Chess().fen().split(' ');
   let approvedPlacement = '';
   let localImage = null, busy = false, revision = 0, queued = false, reviewBlocked = false;
-  let positionKey = '', pendingPositionKey = '', pendingPositionFrames = 0, correctionPositionKey = '';
+  let positionKey = '', pendingPositionKey = '', pendingPositionFrames = 0;
+  let correctionFrame;
   const codes = { wk: ['white', 'king'], wq: ['white', 'queen'], wr: ['white', 'rook'], wb: ['white', 'bishop'], wn: ['white', 'knight'], wp: ['white', 'pawn'], bk: ['black', 'king'], bq: ['black', 'queen'], br: ['black', 'rook'], bb: ['black', 'bishop'], bn: ['black', 'knight'], bp: ['black', 'pawn'] };
   const typeCodes = { king: 'k', queen: 'q', rook: 'r', bishop: 'b', knight: 'n', pawn: 'p' };
   function loadTemplates() {
@@ -45,10 +46,40 @@
   function pieceKey(piece) {
     return piece ? piece.color[0] + typeCodes[piece.type] : 'auto';
   }
+  function sameSquare(before, after) {
+    if (!before?.sample?.mask || !after?.sample?.mask || before.occupied !== after.occupied) return false;
+    if (!before.occupied) return true;
+    const a = before.sample, b = after.sample;
+    if (a.mask.length !== b.mask.length || Math.abs(a.foregroundTone - b.foregroundTone) > .18) return false;
+    let shared = 0, union = 0;
+    for (let i = 0; i < a.mask.length; i++) {
+      shared += a.mask[i] & b.mask[i];
+      union += a.mask[i] | b.mask[i];
+    }
+    return union > 0 && shared / union >= .78;
+  }
+  function reconcileCorrections(squares, orientation) {
+    if (squares.length !== 64 || !orientation) {
+      corrections.clear();
+      correctionFrame = undefined;
+      return;
+    }
+    const cells = new Map(squares.map(cell => [cell.square, cell]));
+    // A legal move changes at most four squares. A widespread visual change
+    // may be a new board, theme or a jump to a different position.
+    if (correctionFrame && (orientation !== correctionFrame.orientation ||
+      [...cells].filter(([square, cell]) => !sameSquare(correctionFrame.cells.get(square), cell)).length >= 12)) {
+      corrections.clear();
+    }
+    for (const [square, correction] of corrections) {
+      if (!sameSquare(correction.observed, cells.get(square))) corrections.delete(square);
+    }
+    correctionFrame = { cells, orientation };
+  }
   function effectiveCells(squares) {
     return squares.map(cell => {
       if (!corrections.has(cell.square)) return cell;
-      const piece = correctionPiece(corrections.get(cell.square));
+      const piece = correctionPiece(corrections.get(cell.square).value);
       return { ...cell, piece, occupied: Boolean(piece), uncertain: false };
     });
   }
@@ -59,13 +90,15 @@
     if (!cell) { details.textContent = selectedSquare + ' · Ingen aktuell avläsning.'; return; }
     const label = piece => piece ? optionsLabel(piece) : 'saknas';
     const score = value => Number.isFinite(value) ? value.toFixed(2) : '–';
-    details.textContent = selectedSquare + ' · Förslag: ' + (cell.occupied ? label(cell.piece) : 'Tom') +
+    const manual = corrections.get(selectedSquare)?.value;
+    details.textContent = selectedSquare + ' · Rått förslag: ' + (cell.occupied ? label(cell.piece) : 'Tom') +
+      (manual ? ' · Din korrigering: ' + (manual === 'empty' ? 'Tom' : label(correctionPiece(manual))) : '') +
       ' · Bildpoäng M ' + score(cell.matchScore) + ' · Marginal G ' + score(cell.marginScore) +
       ' · Upptagenhet ' + score(cell.sample?.occupancy) +
       (cell.cnnScore == null ? '' : ' · CNN ' + score(cell.cnnScore) + ' · Mall: ' + label(cell.templatePiece)) +
       (cell.cnnMissing ? ' · CNN saknar giltigt resultat.' : '') +
       '. Poängen är inte sannolikheter.';
-    if (document.activeElement !== picker) picker.value = corrections.get(selectedSquare) || 'auto';
+    if (document.activeElement !== picker) picker.value = manual || 'auto';
   }
   function drawBoard(squares) {
     const flipped = (lastBoard?.orientation || direction.value) === 'black-bottom';
@@ -83,14 +116,14 @@
         button.addEventListener('click', () => {
           selectedSquare = cell.square;
           editor.hidden = false;
-          picker.value = corrections.get(selectedSquare) || 'auto';
+          picker.value = corrections.get(selectedSquare)?.value || 'auto';
           updateEditor();
         });
         squareControls.set(cell.square, button);
       }
       if (list.children[index] !== button) list.insertBefore(button, list.children[index] || null);
       const corrected = corrections.has(cell.square);
-      const value = corrected ? corrections.get(cell.square) : cell.occupied ? pieceKey(cell.piece) : 'empty';
+      const value = corrected ? corrections.get(cell.square).value : cell.occupied ? pieceKey(cell.piece) : 'empty';
       const weak = !corrected && (!cell.piece && cell.occupied ||
         (cell.cnnScore == null ? cell.uncertain : !cell.agreement || cell.cnnScore < .90));
       button.firstElementChild.textContent = symbols[value] || (value === 'auto' ? '?' : '');
@@ -227,6 +260,7 @@
       lastBoard = result.orientation?.value ? { ...coarse, orientation: result.orientation.value } : coarse;
       latestSquares = result.squares;
       reviewBlocked = result.blocked;
+      reconcileCorrections(result.blocked ? [] : latestSquares, result.orientation?.value);
       canvas.width = image.width; canvas.height = image.height;
       ctx.putImageData(image, 0, 0);
       preview.hidden = false;
@@ -236,10 +270,8 @@
         ctx.strokeRect(x.lines[0], y.lines[0], x.lines[8]-x.lines[0], y.lines[8]-y.lines[0]);
       }
       if (latestSquares.length) {
-        // Drop stale confirmations after two matching frames of a changed board.
         if (!result.blocked) {
           if (observePosition(latestSquares, lastBoard.orientation)) {
-            corrections.clear(); correctionPositionKey = '';
             positionKey = signature(latestSquares, lastBoard.orientation);
             pendingPositionKey = ''; pendingPositionFrames = 0;
           } else if (pendingPositionKey) {
@@ -261,6 +293,7 @@
       say(result.warning, 'warning');
     } catch (error) {
       if (current === revision) {
+        reconcileCorrections([]);
         approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor();
         latestSquares = []; reviewBlocked = true; squareControls.clear(); list.replaceChildren();
         updateEditor();
@@ -284,21 +317,18 @@
     const ratio = Math.min(1, 480 / w); small.width = Math.max(1, Math.round(w * ratio)); small.height = Math.max(1, Math.round(h * ratio)); sctx.drawImage(video, 0, 0, small.width, small.height);
     const image = sctx.getImageData(0, 0, small.width, small.height), board = global.BoardVision.detectBoard(image);
     lastImage = image; lastBoard = board; controls();
+    if (!board) reconcileCorrections([]);
     method.textContent = board ? 'Använd metod: mallbaserad avläsning.' : 'Mallbaserad avläsning väntar på ett tydligt bräde.';
     if (!board) { latestSquares = []; confirmBoard.disabled = true; list.hidden = true; updateEditor(); confidence.textContent = 'Osäker'; summary.textContent = 'Inget tydligt 8×8-bräde hittades. Dela en större vy med så lite annat rutmönster som möjligt.'; rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.'; say('Skärmen delas. Letar efter ett tydligt schackbräde …', 'warning'); }
     else {
       const squares = global.BoardVision.analyzeSquares(image, board, templates);
+      reconcileCorrections(board.score >= 34 && board.orientationConfidence >= .5 ? squares : [], board.orientation);
       const changedPosition = observePosition(squares, board.orientation); latestSquares = squares;
       ctx.strokeStyle = board.score >= 34 ? '#b5ed70' : '#ffc86b'; ctx.lineWidth = Math.max(3, w / 360); ctx.strokeRect(board.x / ratio, board.y / ratio, board.size / ratio, board.size / ratio);
       confidence.textContent = 'Bräde ' + board.confidence + '/99';
       const checked = renderSquares(squares);
       if (changedPosition && checked.valid && checked.advanced) {
         positionKey = signature(squares, board.orientation); pendingPositionKey = ''; pendingPositionFrames = 0;
-        // Keep manual corrections attached to the position where they were
-        // entered; clear them only after a later, different position is accepted.
-        if (corrections.size && correctionPositionKey !== positionKey) {
-          corrections.clear(); correctionPositionKey = ''; renderSquares(squares);
-        }
       }
       const orientationUncertain = Number.isFinite(board.orientationConfidence) && board.orientationConfidence < .5;
       const uncertain = board.score < 34 || orientationUncertain || squares.some(cell => cell.uncertain);
@@ -319,12 +349,12 @@
     if (occupied.size !== 32 || [...expected].some(square => !occupied.has(square)) || [...occupied].some(square => !expected.has(square))) { say('Startställningen kunde inte verifieras som 32 upptagna och 32 tomma rutor. Kalibreringen avbröts.', 'warning'); return; }
     const result = global.BoardVision.addPositionReferences(lastImage, lastBoard, new global.Chess().fen(), templates || {});
     if (result.error) { say(result.error, 'warning'); return; }
-    try { global.localStorage.setItem(key, JSON.stringify(result.templates)); templates = result.templates; corrections.clear(); correctionPositionKey = ''; positionKey = ''; pendingPositionKey = ''; pendingPositionFrames = 0; global.PositionRules.resetStart(); controls(); say('Kalibrering klar: 32 nya individuella referenser lades till i biblioteket lokalt.', 'success'); }
+    try { global.localStorage.setItem(key, JSON.stringify(result.templates)); templates = result.templates; reconcileCorrections([]); positionKey = ''; pendingPositionKey = ''; pendingPositionFrames = 0; global.PositionRules.resetStart(); controls(); say('Kalibrering klar: 32 nya individuella referenser lades till i biblioteket lokalt.', 'success'); }
     catch (error) { say('Webbläsaren kunde inte spara kalibreringen lokalt.', 'error'); }
   }
-  function clearTemplates() { try { global.localStorage.removeItem(key); global.localStorage.removeItem('mp-piece-templates-v1'); global.localStorage.removeItem('mp-piece-templates-v2'); } catch (e) {} templates = global.MPReferenceTemplates || null; corrections.clear(); correctionPositionKey = ''; controls(); say(templates ? 'Egna kalibreringar rensade. Standardreferenserna finns kvar lokalt.' : 'Pjäskalibreringen är rensad.', 'info'); }
+  function clearTemplates() { try { global.localStorage.removeItem(key); global.localStorage.removeItem('mp-piece-templates-v1'); global.localStorage.removeItem('mp-piece-templates-v2'); } catch (e) {} templates = global.MPReferenceTemplates || null; reconcileCorrections([]); controls(); say(templates ? 'Egna kalibreringar rensade. Standardreferenserna finns kvar lokalt.' : 'Pjäskalibreringen är rensad.', 'info'); }
   function rereadNow() {
-    if (frozen) { resetReview(); controls(); }
+    if (frozen) { resetReview({ keepCorrections: true }); controls(); }
     if (stream || localImage) { if (timer) global.clearTimeout(timer); timer = 0; scan(); }
   }
   async function startShare() {
@@ -333,23 +363,22 @@
     try { say('Välj ett webbläsarfönster, en flik eller en skärm i delningsdialogen …'); stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 6, max: 10 } }, audio: false }); localImage?.close(); localImage = null; file.value = ''; resetReview(); video.srcObject = stream; preview.hidden = false; await video.play(); stream.getVideoTracks()[0].addEventListener('ended', stopShare, { once: true }); controls(); say('Skärmen delas lokalt. Ingen bild skickas till en extern tjänst.', 'success'); scan(); }
     catch (error) { if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; controls(); say(error.name === 'NotAllowedError' ? 'Skärmdelningen avbröts eller nekades.' : 'Kunde inte starta skärmdelning: ' + (error.message || error.name), 'warning'); }
   }
-  function resetReview() {
+  function resetReview({ keepCorrections = false } = {}) {
     waitingMethod();
     approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor(); transfer.reset(); transferStatus.textContent = '';
     frozen = false; selectedSquare = ''; editor.hidden = true;
     revision++; queued = false; reviewBlocked = false; latestSquares = [];
-    corrections.clear(); correctionPositionKey = ''; positionKey = ''; pendingPositionKey = ''; pendingPositionFrames = 0;
+    if (!keepCorrections) reconcileCorrections([]);
+    positionKey = ''; pendingPositionKey = ''; pendingPositionFrames = 0;
     squareControls.clear(); list.replaceChildren();
     rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.';
   }
   function stopShare() { if (timer) global.clearTimeout(timer); timer = 0; if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; localImage?.close(); localImage = null; direction.value = ''; file.value = ''; lastImage = null; lastBoard = null; resetReview(); document.querySelectorAll('input[name="player-side"]').forEach(input => { input.checked = false; }); ack.checked = false; video.srcObject = null; preview.hidden = true; controls(); if (status.dataset.kind !== 'error') say('Skärmdelningen är stoppad. Välj färg igen för en ny analys.'); }
   picker.addEventListener('change', () => {
-    if (frozen || !latestSquares.some(cell => cell.square === selectedSquare)) return;
-    const observed = signature(latestSquares, lastBoard.orientation);
-    if (pendingPositionKey && correctionPositionKey !== observed) corrections.clear();
+    const observed = latestSquares.find(cell => cell.square === selectedSquare);
+    if (frozen || !observed) return;
     if (picker.value === 'auto') corrections.delete(selectedSquare);
-    else corrections.set(selectedSquare, picker.value);
-    correctionPositionKey = observed;
+    else corrections.set(selectedSquare, { value: picker.value, observed });
     renderSquares(latestSquares);
   });
   $('close-square-editor').addEventListener('click', () => {
