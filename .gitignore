@@ -23,6 +23,7 @@
 !/screen-reader.js
 !/correction-learning.js
 !/chess-coach.js
+!/game-mode.mjs
 !/assets/
 /assets/*
 !/assets/logo.png/
@@ -57,6 +58,7 @@
 /tests/*
 !/tests/vision-regression.mjs
 !/tests/correction-learning.mjs
+!/tests/game-mode.mjs
 !/vendor/
 /vendor/*
 !/vendor/fonts/
@@ -83,6 +85,18 @@
 !/vendor/stockfish/stockfish-19-lite-single.wasm
 !/vendor/stockfish/stockfish-js-v19.0.2-source.tar.gz
 !/vendor/stockfish/nn-61e7af4bb97d.nnue
+!/vendor/tesseract/
+/vendor/tesseract/*
+!/vendor/tesseract/NOTICE.md
+!/vendor/tesseract/LICENSE-JS.md
+!/vendor/tesseract/LICENSE-CORE.txt
+!/vendor/tesseract/BUNDLED-JS.txt
+!/vendor/tesseract/BUNDLED-WORKER.txt
+!/vendor/tesseract/tesseract.min.js
+!/vendor/tesseract/worker.min.js
+!/vendor/tesseract/tesseract-core-lstm.wasm.js
+!/vendor/tesseract/eng.traineddata.gz
+!/vendor/tesseract/swe.traineddata.gz
 !/docs/
 /docs/**
 !/docs/**/
@@ -103,6 +117,7 @@
 !/docs/screen-reader.js
 !/docs/correction-learning.js
 !/docs/chess-coach.js
+!/docs/game-mode.mjs
 !/docs/CHESS_JS_LICENSE.txt
 !/docs/STOCKFISH_NOTICES.md
 !/docs/CBURNETT_NOTICES.md
@@ -129,3 +144,13 @@
 !/docs/vendor/stockfish/stockfish-19-lite-single.wasm
 !/docs/vendor/stockfish/stockfish-js-v19.0.2-source.tar.gz
 !/docs/vendor/stockfish/nn-61e7af4bb97d.nnue
+!/docs/vendor/tesseract/NOTICE.md
+!/docs/vendor/tesseract/LICENSE-JS.md
+!/docs/vendor/tesseract/LICENSE-CORE.txt
+!/docs/vendor/tesseract/BUNDLED-JS.txt
+!/docs/vendor/tesseract/BUNDLED-WORKER.txt
+!/docs/vendor/tesseract/tesseract.min.js
+!/docs/vendor/tesseract/worker.min.js
+!/docs/vendor/tesseract/tesseract-core-lstm.wasm.js
+!/docs/vendor/tesseract/eng.traineddata.gz
+!/docs/vendor/tesseract/swe.traineddata.gz

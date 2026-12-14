@@ -234,13 +234,15 @@
     try { renderBoard(readPosition()); setStatus('FEN godkänd av chess.js. Redo för lokal Stockfish-analys.'); return true; }
     catch (error) { boardEl.replaceChildren(); setStatus('Ogiltig FEN: ' + error.message, 'error'); return false; }
   }
-  let positionRevision = 0, analyzing = false, positionValid = false;
+  let positionRevision = 0, analyzing = false, positionValid = false, request, staleImport = '';
   function updateButtons() {
-    runButton.disabled = analyzing || !positionValid || Boolean(global.trainingSession?.active);
+    runButton.disabled = analyzing || !positionValid || Boolean(staleImport) || Boolean(global.trainingSession?.active);
     for (const button of document.querySelectorAll('[data-session-start]')) button.disabled = analyzing;
   }
   global.refreshTrainingEngineButtons = updateButtons;
   function updatePosition({ source = 'fen', played = false } = {}) {
+    staleImport = '';
+    request?.abort();
     positionRevision++;
     positionValid = previewPosition();
     version.textContent = global.StockfishEngine.name;
@@ -248,6 +250,16 @@
     updateButtons();
     document.dispatchEvent(new CustomEvent('mp-training-position', { detail: { source, played } }));
   }
+  global.trainingImportWarning = () => staleImport;
+  global.invalidateTrainingImport = reason => {
+    staleImport = reason;
+    positionRevision++;
+    request?.abort();
+    clearOutput(reason);
+    setStatus(reason, 'warning');
+    updateButtons();
+    document.dispatchEvent(new Event('mp-import-stale'));
+  };
   global.loadTrainingFen = (fen, { source = 'import', played = false } = {}) => {
     readPosition(fen);
     fenInput.value = fen;
@@ -257,7 +269,7 @@
   startButton.addEventListener('click', () => { fenInput.value = START_FEN; updatePosition({ source: 'board' }); });
   fenInput.addEventListener('input', () => updatePosition());
   runButton.addEventListener('click', async () => {
-    if (analyzing || global.trainingSession?.active) return;
+    if (analyzing || staleImport || global.trainingSession?.active) return;
     const revision = positionRevision, fen = fenInput.value.trim().replace(/\s+/g, ' ');
     let game;
     try { game = readPosition(fen); }
@@ -276,17 +288,18 @@
       return;
     }
     analyzing = true; updateButtons(); version.textContent = 'Stockfish startar…';
+    request = new AbortController();
     setStatus('Laddar och startar den lokala WebAssembly-motorn. Första starten hämtar cirka 1,8 MB från projektmappen.');
     clearOutput('Analyserar ställningen…');
     try {
-      const result = await global.StockfishEngine.analyze(fen, { depth: 14, multiPv: 3 });
+      const result = await global.StockfishEngine.analyze(fen, { depth: 14, multiPv: 3, signal: request.signal });
       if (revision !== positionRevision) return;
       version.textContent = result.engineName; setStatus('Analys klar. UCI-bästa drag: ' + result.bestmove + '. Resultaten kommer från Stockfish.', 'success');
       appendResult(fen, result);
     } catch (error) {
       if (revision !== positionRevision) return;
       version.textContent = 'Motorfel'; setStatus('Kunde inte analysera: ' + error.message, 'error'); clearOutput('Kontrollera att vendor/stockfish-filerna finns och att sidan körs via localhost eller HTTPS.');
-    } finally { analyzing = false; updateButtons(); }
+    } finally { request = null; analyzing = false; updateButtons(); }
   });
   updatePosition({ source: 'board' });
 }(window));

@@ -89,12 +89,24 @@
           <details>
             <summary>Avancerade inställningar</summary>
             <label class="fairplay-check"><input id="experimental-reader" type="checkbox" checked> Använd CNN för pjäsavläsning. Avmarkera för mallbaserad avläsning.</label>
-            <label>CNN-modell <select id="reader-cnn-version" class="secondary-button"><option value="V3B">V3B (standard)</option><option value="V4B">V4B (experimentell)</option></select></label>
+            <label>CNN-modell <select id="reader-cnn-version" class="secondary-button"><option value="V4B">V4B (standard)</option><option value="V3B">V3B (reserv)</option></select></label>
             <label class="fairplay-check"><input id="learn-corrections" type="checkbox"> Spara bekräftade korrigeringar som träningsreferenser i den här webbläsaren.</label>
             <p class="scan-caveat">Sparar pjässilhuetter, ljushet och godkänd pjäsplacering. När tre olika granskade ställningar stöder samma etikett kan den visas som ett separat förslag i rutdetaljerna.</p>
             <div class="reader-controls"><button class="secondary-button" id="forget-corrections" type="button">Rensa träningsreferenser</button><span id="learn-status" role="status"></span></div>
           </details>
-          <p id="reader-method" class="scan-caveat" role="status">Vald metod: CNN V3B. Väntar på avläsning.</p>
+          <p id="reader-method" class="scan-caveat" role="status">Vald metod: CNN V4B. Väntar på avläsning.</p>
+          <section class="scan-results" aria-labelledby="reader-mode-heading">
+            <h2 id="reader-mode-heading">Spellägesigenkänning</h2>
+            <p id="reader-mode-estimate" class="scan-caveat" role="status">Okänt spelläge. Väntar på en träningsbild.</p>
+            <p class="scan-caveat">Extern källa ej verifierad. Ställningen måste granskas och överföras manuellt.</p>
+            <button type="button" class="secondary-button" id="report-mode" aria-expanded="false" aria-controls="mode-report">Fel spelläge?</button>
+            <form id="mode-report" hidden>
+              <label>Faktiskt spelläge <select id="reported-mode" class="secondary-button" required><option value="">Välj</option></select></label>
+              <label class="fairplay-check"><input id="save-mode-report" type="checkbox"> Spara rapporten i den här webbläsaren</label>
+              <button type="submit" class="secondary-button">Rapportera</button>
+            </form>
+            <p id="mode-report-status" class="scan-caveat" role="status" hidden></p>
+          </section>
           <div id="experimental-controls">
             <label for="training-orientation">Brädets riktning</label>
             <select id="training-orientation" class="secondary-button"><option value="">Automatisk</option><option value="white-bottom">Vit längst ned</option><option value="black-bottom">Svart längst ned</option></select>
@@ -195,6 +207,10 @@
                 <p data-session-mode-label></p>
               </div>
               <p class="session-source" data-session-source></p>
+              <details class="session-position" open>
+                <summary>Skärmläsning och spelläge</summary>
+                <p data-session-reader></p>
+              </details>
               <p class="session-progress" data-session-status role="status"></p>
               <div class="session-tabs" role="group" aria-label="Sessionens flikar">
                 <button type="button" class="secondary-button" data-session-tab="analysis" aria-pressed="true">Analys</button>

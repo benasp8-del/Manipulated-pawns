@@ -10,6 +10,7 @@
   let opening = false;
   let source = 'board';
   let game, gameFen, selected, pendingMove, lastMove, session;
+  let readerState;
   const color = value => value === 'w' ? 'Vit' : 'Svart';
   const position = () => window.PositionRules.readAnalysis(fen.value);
   const tileAt = square => board.querySelector('[data-square="' + square + '"]');
@@ -37,7 +38,7 @@
     try {
       const made = game.move(move);
       lastMove = made;
-      gameFen = game.fen();
+      gameFen = game.fen({ forceEnpassantSquare: true });
       window.loadTrainingFen(gameFen, { source: 'board', played: true });
       moveStatus.textContent = made.san + ' spelades. ' + color(game.turn()) + ' vid draget.';
       board.querySelector('[data-square="' + made.to + '"]')?.focus();
@@ -116,6 +117,10 @@
   function update() {
     const current = session;
     if (!current) return;
+    const stale = source === 'import' ? window.trainingImportWarning() : '';
+    const stateKey = JSON.stringify([current.waiting, current.paused, source, fen.value.trim().replace(/\s+/g, ' '), stale]);
+    if (current.stateKey === stateKey) return;
+    current.stateKey = stateKey;
     current.request?.abort();
     const request = new AbortController();
     current.request = request;
@@ -151,12 +156,15 @@
     const exactFen = chess.fen({ forceEnpassantSquare: true });
     find('fen').textContent = exactFen;
     find('summary').textContent = 'Du spelar ' + color(current.side).toLowerCase() + '. ' + color(chess.turn()) + ' vid draget.';
+    if (stale) {
+      showProgress('Pausad. ' + stale, 'waiting');
+      return;
+    }
     if (current.paused || chess.isGameOver()) {
       showProgress(current.paused ? 'Pausad.' : chess.isCheckmate() ? 'Schackmatt.' : chess.isStalemate() ? 'Patt.' : 'Remi enligt ställningen.', 'waiting');
       return;
     }
-    showProgress('Analyserar ställningen …', 'running');
-    window.StockfishEngine.analyze(exactFen, { depth: 14, multiPv: 4, signal: request.signal }).then(result => {
+    const render = result => {
       if (request.signal.aborted) return;
       const moveFor = uci => {
         const copy = new window.Chess(exactFen);
@@ -187,9 +195,29 @@
       find('hint').textContent = 'Titta på pjäsen på ' + best.from + ' och vilka rutor den kan nå.';
       showProgress('Analys klar · djup ' + line.depth, 'ready');
       find('result').hidden = false;
+    };
+    if (current.cached?.fen === exactFen) {
+      render(current.cached.result);
+      return;
+    }
+    showProgress('Analyserar ställningen …', 'running');
+    window.StockfishEngine.analyze(exactFen, { depth: 14, multiPv: 4, signal: request.signal }).then(result => {
+      render(result);
+      if (!request.signal.aborted) current.cached = { fen: exactFen, result };
     }).catch(error => {
-      if (!request.signal.aborted) showProgress('Analysen misslyckades. ' + error.message, 'error');
+      if (!request.signal.aborted) {
+        current.stateKey = null;
+        showProgress('Analysen misslyckades. ' + error.message, 'error');
+      }
     });
+  }
+
+  function showReaderState() {
+    if (!session) return;
+    const { model, reading, mode, verification, review } = readerState || {};
+    session.panel.querySelector('[data-session-reader]').textContent = [
+      model, reading, mode, verification, review
+    ].filter(Boolean).join(' · ');
   }
 
   async function openPanel(display, player, fromReader) {
@@ -252,6 +280,7 @@
       popup.addEventListener('pagehide', () => { if (session === current) end(); }, { once: true });
       current.monitor = setInterval(() => { if (popup.closed && session === current) end(); }, 400);
     }
+    showReaderState();
     update();
     if (!popup) panel.querySelector('h2').focus();
   }
@@ -303,6 +332,11 @@
     moveStatus.textContent = '';
     update();
   });
+  document.addEventListener('mp-reader-state', event => {
+    readerState = event.detail;
+    showReaderState();
+  });
+  document.addEventListener('mp-import-stale', update);
   window.addEventListener('pagehide', end);
   window.trainingSession = {
     get active() { return Boolean(session); },

@@ -1,0 +1,137 @@
+export const modeLabels = {
+  analysis: 'Analysläge',
+  bot: 'Botspel',
+  completed: 'Avslutat parti',
+  human: 'Pågående parti mot en människa',
+  unknown: 'Okänt spelläge',
+};
+
+export function estimateMode(text, quality) {
+  if (!Number.isFinite(quality) || quality < 60) {
+    return { mode: 'unknown', reason: 'Texten gick inte att läsa tillräckligt tydligt.' };
+  }
+  const cleaned = text.toLowerCase().replace(/\s+/gu, ' ');
+  const cues = {
+    analysis: /\b(board analysis|analysis board|schackanalysbräde)\b/u.test(cleaned) ||
+      /\b(analysis|analys)\b/u.test(cleaned) && /\b(pgn|fen|self analysis|ställningsredigerare)\b/u.test(cleaned),
+    bot: /\b(play computer|play vs\.? computer|playing (against|vs\.?) (the computer|a bot)|spela mot datorn?|bot difficulty)\b/u.test(cleaned),
+    completed: /\b(game over|partiet är slut|rematch|revansch)\b/u.test(cleaned) &&
+      /\b(won|wins|draw|resigned|checkmate|schackmatt|remi|vann|gav upp)\b/u.test(cleaned),
+    human: /\b(live chess|liveschack|mot en människa|vs\.? human)\b/u.test(cleaned) &&
+      /\b(resign|offer draw|ge upp|erbjud remi)\b/u.test(cleaned),
+  };
+  const matched = Object.keys(cues).filter(mode => cues[mode]);
+  return matched.length === 1
+    ? { mode: matched[0], reason: 'Uppskattning baserad på synlig text.' }
+    : { mode: 'unknown', reason: matched.length ? 'Texten ger motstridiga signaler.' : 'Hittade inga tillräckligt tydliga ledtrådar.' };
+}
+
+const assets = new URL('./vendor/tesseract/', import.meta.url);
+const scanInterval = 30_000;
+let runtime;
+
+function loadRuntime() {
+  if (!runtime) {
+    runtime = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = new URL('tesseract.min.js', assets).href;
+      script.onload = () => resolve(window.Tesseract);
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('OCR-biblioteket kunde inte laddas.'));
+      };
+      document.head.append(script);
+    }).catch(error => {
+      runtime = undefined;
+      throw error;
+    });
+  }
+  return runtime;
+}
+
+export function createModeReader(display) {
+  let generation = 0, lastScan = -Infinity, job = null, pending;
+  const frame = document.createElement('canvas');
+
+  function reset() {
+    generation++;
+    pending = null;
+    lastScan = -Infinity;
+    display({ mode: 'unknown', reason: 'Väntar på en träningsbild.' });
+  }
+
+  async function scan(source, board, image) {
+    const now = performance.now();
+    if (job) {
+      if (job.generation !== generation) pending = { source, board, image };
+      return;
+    }
+    if (now - lastScan < scanInterval) return;
+    const width = source.videoWidth || source.width, height = source.videoHeight || source.height;
+    if (!width || !height) return;
+    if (!globalThis.Worker || !globalThis.WebAssembly) {
+      lastScan = now;
+      display({ mode: 'unknown', reason: 'Webbläsaren saknar stöd för lokal OCR.' });
+      return;
+    }
+    const current = generation;
+    const ratio = Math.min(1, 1500 / Math.max(width, height));
+    frame.width = Math.round(width * ratio);
+    frame.height = Math.round(height * ratio);
+    lastScan = now;
+    job = { worker: null, timedOut: false, generation };
+    const active = job;
+    display({ scanning: true });
+    let timeout;
+    let fail;
+    const failed = new Promise((resolve, reject) => {
+      fail = reject;
+      timeout = setTimeout(() => {
+        active.timedOut = true;
+        reject(new Error('OCR tog för lång tid.'));
+      }, 20_000);
+    });
+    try {
+      const context = frame.getContext('2d');
+      context.drawImage(source, 0, 0, frame.width, frame.height);
+      if (board && image) {
+        const sx = frame.width / image.width, sy = frame.height / image.height;
+        const padding = board.size * .025;
+        context.fillStyle = '#fff';
+        context.fillRect((board.x - padding) * sx, (board.y - padding) * sy,
+          (board.size + 2 * padding) * sx, (board.size + 2 * padding) * sy);
+      }
+      const read = async () => {
+        const api = await loadRuntime();
+        if (current !== generation || active.timedOut) return;
+        const worker = await api.createWorker(['eng', 'swe'], 1, {
+          workerPath: new URL('worker.min.js', assets).href,
+          corePath: new URL('tesseract-core-lstm.wasm.js', assets).href,
+          langPath: assets.href,
+          workerBlobURL: false,
+          cacheMethod: 'none',
+          errorHandler: fail,
+        });
+        if (current !== generation || active.timedOut) { await worker.terminate(); return; }
+        active.worker = worker;
+        await worker.setParameters({ tessedit_pageseg_mode: api.PSM.SPARSE_TEXT });
+        const { data } = await worker.recognize(frame);
+        return estimateMode(data.text, data.confidence);
+      };
+      const result = await Promise.race([read(), failed]);
+      if (current === generation && result) display(result);
+    } catch (error) {
+      if (current === generation) display({ mode: 'unknown', reason: 'Lokal textigenkänning misslyckades. ' + (error.message || String(error)) });
+    } finally {
+      clearTimeout(timeout);
+      await active.worker?.terminate();
+      frame.width = frame.height = 1;
+      job = null;
+      const next = pending;
+      pending = null;
+      if (next) void scan(next.source, next.board, next.image);
+    }
+  }
+
+  return { scan, reset };
+}

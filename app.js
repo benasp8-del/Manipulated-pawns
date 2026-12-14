@@ -48,7 +48,7 @@
   function renderRoute(route) {
     if (!Object.hasOwn(routeHashes, route)) route = 'home';
     currentRoute = route;
-    if (route !== 'reader' && !(route === 'training' && window.trainingSession?.active)) window.stopScreenReader?.();
+    if (!['reader', 'training', 'gpt'].includes(route)) window.stopScreenReader?.();
     views.forEach(view => {
       const visible = view.dataset.view === route;
       view.hidden = !visible;

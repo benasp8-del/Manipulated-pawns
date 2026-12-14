@@ -9,7 +9,7 @@ const files = [
   'index.html', 'styles.css', 'knight-favicon.svg',
   'app-loader.js', 'app.js', 'board-vision.js', 'chess.js', 'engine-controller.js', 'training-session.js',
   'experimental-reader.mjs', 'piece-templates.json', 'position-rules.js',
-  'reader-resize.mjs', 'screen-reader.js', 'correction-learning.js', 'chess-coach.js',
+  'reader-resize.mjs', 'screen-reader.js', 'correction-learning.js', 'chess-coach.js', 'game-mode.mjs',
   'CHESS_JS_LICENSE.txt', 'STOCKFISH_NOTICES.md', 'CBURNETT_NOTICES.md',
   'assets/logo.png/Minimalistiskt schackmärke med riddare.png',
   ...[...'kqrbnp'].flatMap(piece => ['l', 'd'].map(color =>
@@ -25,6 +25,9 @@ const files = [
   'vendor/stockfish/COPYING.txt', 'vendor/stockfish/stockfish-19-lite-single.js',
   'vendor/stockfish/stockfish-19-lite-single.wasm',
   'vendor/stockfish/stockfish-js-v19.0.2-source.tar.gz', 'vendor/stockfish/nn-61e7af4bb97d.nnue',
+  ...['NOTICE.md', 'LICENSE-JS.md', 'LICENSE-CORE.txt', 'BUNDLED-JS.txt', 'BUNDLED-WORKER.txt', 'tesseract.min.js',
+    'worker.min.js', 'tesseract-core-lstm.wasm.js', 'eng.traineddata.gz', 'swe.traineddata.gz']
+    .map(name => 'vendor/tesseract/' + name),
 ];
 const cBurnett = 'ml-prototype/assets/pieces/cburnett/LICENSE.md';
 const allowedOutput = new Set([...files, '.nojekyll']);

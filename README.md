@@ -51,7 +51,9 @@ Kör `node tests/vision-regression.mjs`. Testet genererar lokala syntetiska brä
 
 ## CNN V4 och Manipulated GPT
 
-V3B är standard. Välj **V4B (experimentell)** under Skärmläsning → Avancerade inställningar för att prova den högre upplösningen. Samma regelkontroll och manuella godkännande gäller för båda modellerna.
+V4B är standard. Välj **V3B (reserv)** under Skärmläsning → Avancerade inställningar för att byta modell. Samma regelkontroll och manuella godkännande gäller för båda modellerna.
+
+Spellägesigenkänningen använder lokal OCR i en worker. Den läser text utanför brädet högst var 30:e sekund under avläsningen. **Fel spelläge?** rättar uppgiften för den aktuella källan. Om du väljer att spara rapporten behålls bara den uppskattade och rapporterade kategorin lokalt. En uppskattning ger ingen verifiering av den externa källan. Stockfish uppdateras automatiskt för appens eget träningsbräde. För skärmläsning behöver varje ställning granskas och överföras. När en ändring på det delade brädet upptäcks pausas den gamla importen tills en ny är godkänd. Kör `node tests/game-mode.mjs` för de regelbaserade spellägestesterna.
 
 **Spara bekräftade korrigeringar** är frivilligt. När en regelkontrollerad position överförs sparar webbläsaren silhuett, ljushet, etikett och pjäsplacering för de korrigerade rutorna med upptagenhetsdata. Nära referenser från tre olika granskade ställningar måste stödja samma etikett för att den ska föreslås i rutdetaljerna. Referenserna uppdaterar lokala förslag och skrivs aldrig in i CNN-vikterna. Knappen **Rensa träningsreferenser** tar bort dem. Testa minnet med `node tests/correction-learning.mjs`.
 

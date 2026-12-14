@@ -13,9 +13,10 @@
     review = null;
     $('fen').textContent = fen.value;
     $('source').textContent = window.trainingSession.positionSource;
-    $('status').textContent = '';
+    const stale = window.trainingImportWarning();
+    $('status').textContent = stale;
     $('answer').hidden = $('result').hidden = $('explanation').hidden = true;
-    $('analyze').disabled = $('exercise').disabled = $('explain').disabled = false;
+    $('analyze').disabled = $('exercise').disabled = $('explain').disabled = Boolean(stale);
   }
 
   function moveAt(game, text) {
@@ -54,6 +55,7 @@
 
   async function analyze(exercise) {
     reset();
+    if (window.trainingImportWarning()) return;
     const job = new AbortController();
     request = job;
     $('analyze').disabled = $('exercise').disabled = true;
@@ -79,6 +81,7 @@
     }
   }
 
+  document.addEventListener('mp-import-stale', reset);
   $('analyze').addEventListener('click', () => analyze(false));
   $('exercise').addEventListener('click', () => analyze(true));
   $('answer').addEventListener('submit', event => {
