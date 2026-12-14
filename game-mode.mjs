@@ -11,9 +11,13 @@ export function estimateMode(text, quality) {
     return { mode: 'unknown', reason: 'Texten gick inte att läsa tillräckligt tydligt.' };
   }
   const cleaned = text.toLowerCase().replace(/\s+/gu, ' ');
+  const analysisControls = [/\b(ny analys|new analysis)\b/u, /\b(ställ in position|set up position)\b/u,
+    /\b(sparade analyser|saved analyses)\b/u, /\b(partisamlingar|game collections)\b/u];
   const cues = {
     analysis: /\b(board analysis|analysis board|schackanalysbräde)\b/u.test(cleaned) ||
-      /\b(analysis|analys)\b/u.test(cleaned) && /\b(pgn|fen|self analysis|ställningsredigerare)\b/u.test(cleaned),
+      /\b(analysis|analys)\b/u.test(cleaned) &&
+      (/\b(pgn|fen|self analysis|ställningsredigerare)\b/u.test(cleaned) ||
+        analysisControls.filter(pattern => pattern.test(cleaned)).length >= 2),
     bot: /\b(play computer|play vs\.? computer|playing (against|vs\.?) (the computer|a bot)|spela mot datorn?|bot difficulty)\b/u.test(cleaned),
     completed: /\b(game over|partiet är slut|rematch|revansch)\b/u.test(cleaned) &&
       /\b(won|wins|draw|resigned|checkmate|schackmatt|remi|vann|gav upp)\b/u.test(cleaned),
@@ -94,12 +98,19 @@ export function createModeReader(display) {
     try {
       const context = frame.getContext('2d');
       context.drawImage(source, 0, 0, frame.width, frame.height);
+      let rectangle;
       if (board && image) {
         const sx = frame.width / image.width, sy = frame.height / image.height;
         const padding = board.size * .025;
+        const right = Math.ceil((board.x + board.size + padding) * sx);
         context.fillStyle = '#fff';
         context.fillRect((board.x - padding) * sx, (board.y - padding) * sy,
           (board.size + 2 * padding) * sx, (board.size + 2 * padding) * sy);
+        // Desktop analysis controls normally sit beside the board. When there
+        // is little space beside it, scan the visible areas above and below too.
+        if (right >= 0 && frame.width - right >= 160) {
+          rectangle = { left: right, top: 0, width: frame.width - right, height: frame.height };
+        }
       }
       const read = async () => {
         const api = await loadRuntime();
@@ -115,7 +126,7 @@ export function createModeReader(display) {
         if (current !== generation || active.timedOut) { await worker.terminate(); return; }
         active.worker = worker;
         await worker.setParameters({ tessedit_pageseg_mode: api.PSM.SPARSE_TEXT });
-        const { data } = await worker.recognize(frame);
+        const { data } = await worker.recognize(frame, { rectangle });
         return estimateMode(data.text, data.confidence);
       };
       const result = await Promise.race([read(), failed]);
