@@ -101,9 +101,16 @@ export async function analyze(image, coarse, templates, manual, inspectCrop, var
       continue;
     }
     const maximum = Math.max(...scores);
-    const cnn = labels[scores.indexOf(maximum)];
+    const bestIndex = scores.indexOf(maximum);
+    const cnn = labels[bestIndex];
+    let alternativeIndex = bestIndex === 0 ? 1 : 0;
+    for (let index = 0; index < scores.length; index++) {
+      if (index !== bestIndex && scores[index] > scores[alternativeIndex]) alternativeIndex = index;
+    }
     const agreement = template?.color === cnn.color && template.type === cnn.type;
     cell.cnnScore = 1 / scores.reduce((sum, score) => sum + Math.exp(score-maximum), 0);
+    cell.cnnAlternative = labels[alternativeIndex];
+    cell.cnnAlternativeScore = cell.cnnScore * Math.exp(scores[alternativeIndex] - maximum);
     cell.agreement = agreement;
     cell.piece = cnn;
   }

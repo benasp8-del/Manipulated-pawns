@@ -1,4 +1,4 @@
-const { modeLabels, createModeReader } = await import('./game-mode.mjs' + new URL(import.meta.url).search);
+const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mjs' + new URL(import.meta.url).search);
 
 (function (global) {
   'use strict';
@@ -27,26 +27,37 @@ const { modeLabels, createModeReader } = await import('./game-mode.mjs' + new UR
   let correctionFrame;
   let followedFrame = null, frozenFrame = null, actualModel = '', following = false, frozenFromImage = false;
   let estimate = { mode: 'unknown', reason: 'Väntar på en träningsbild.' }, reported = '', recognizing = false;
+  let observations, reportId = '';
+  const reportKey = 'mp-gmd-reports-v1';
   let previousState = '';
   const report = $('mode-report'), reportStatus = $('mode-report-status'), reportButton = $('report-mode');
   for (const [value, label] of Object.entries(modeLabels)) $('reported-mode').add(new Option(label, value));
   const modeReader = createModeReader(result => {
     recognizing = Boolean(result.scanning);
-    if (!recognizing) estimate = result;
+    if (!recognizing) {
+      estimate = result;
+      observations = trackMode(observations, result);
+    }
     if (humanSignal()) invalidateImport('Spelläget kan indikera ett pågående parti mot en människa.');
     publishState();
   });
 
-  function humanSignal() { return estimate.mode === 'human' || reported === 'human'; }
+  function humanSignal() { return estimate.mode === 'human' || observations?.confirmed === 'human' || reported === 'human'; }
   function publishState() {
     const reading = frozen ? 'Fryst för granskning' : stream ? 'Skärmdelning pågår' :
       localImage ? 'Lokal träningsbild' : 'Ingen läskälla aktiv';
-    const mode = modeLabels[estimate.mode] + '. ' + estimate.reason +
-      (recognizing ? ' Läser text lokalt …' : '') + (reported ? ' Din rapport: ' + modeLabels[reported] + '.' : '');
+    const mode = 'Senaste OCR: ' + modeLabels[estimate.mode] + '. ' + estimate.reason +
+      (recognizing ? ' Läser text lokalt …' : '');
+    const history = observations?.confirmed && observations.confirmed !== estimate.mode
+      ? 'Tidigare observation: ' + modeLabels[observations.confirmed] + '. Aktuellt läge är osäkert.'
+      : '';
     if ($('reader-mode-estimate').textContent !== mode) $('reader-mode-estimate').textContent = mode;
+    $('reader-mode-history').hidden = !history;
+    $('reader-mode-history').textContent = history;
     const detail = {
       model: actualModel || (experimental.checked ? 'CNN ' + cnnVersion.value + ' (vald)' : 'Mallar (valda)'),
-      reading, mode, verification: 'Extern källa ej verifierad.',
+      reading, mode: [mode, history, reported && 'Din rapport: ' + modeLabels[reported] + '.'].filter(Boolean).join(' '),
+      verification: 'Extern källa ej verifierad.',
       review: frozen ? 'Pjäsplaceringen är granskad. FEN behöver bekräftas.' :
         stream || localImage ? 'Nästa avläsning kräver manuell granskning.' : '',
     };
@@ -58,7 +69,10 @@ const { modeLabels, createModeReader } = await import('./game-mode.mjs' + new UR
   }
   function resetMode() {
     reported = '';
+    reportId = '';
+    observations = undefined;
     report.reset();
+    $('reset-mode-report').hidden = true;
     report.hidden = reportStatus.hidden = true;
     reportButton.setAttribute('aria-expanded', 'false');
     modeReader.reset();
@@ -91,24 +105,45 @@ const { modeLabels, createModeReader } = await import('./game-mode.mjs' + new UR
     event.preventDefault();
     reported = $('reported-mode').value;
     if (!Object.hasOwn(modeLabels, reported)) return;
-    let message = 'Rapporten gäller den här läskällan. Verifieringsstatusen är oförändrad.';
+    let message = 'Sparad för läskällan under sessionen.';
+    removeSavedReport();
     if ($('save-mode-report').checked) {
       try {
-        const key = 'mp-gmd-reports-v1';
-        const entries = JSON.parse(global.localStorage.getItem(key) || '[]');
-        entries.push({ estimated: estimate.mode, reported });
-        global.localStorage.setItem(key, JSON.stringify(entries.slice(-100)));
-        message = 'Rapporten sparades lokalt. Verifieringsstatusen är oförändrad.';
+        const id = global.crypto.randomUUID();
+        const entries = JSON.parse(global.localStorage.getItem(reportKey) || '[]');
+        entries.push({ id, estimated: estimate.mode, reported });
+        global.localStorage.setItem(reportKey, JSON.stringify(entries.slice(-100)));
+        reportId = id;
+        message = 'Rapporten sparades i den här webbläsaren.';
       } catch {
-        message = 'Rapporten gäller den här läskällan. Webbläsaren kunde inte spara den.';
+        message = 'Rapporten gäller under sessionen. Webbläsaren kunde inte spara den.';
       }
     }
-    reportStatus.textContent = message;
+    reportStatus.textContent = 'Din rapport: ' + modeLabels[reported] + '. ' + message + ' Extern källa ej verifierad.';
     reportStatus.hidden = false;
-    report.hidden = true;
-    reportButton.setAttribute('aria-expanded', 'false');
+    $('reset-mode-report').hidden = false;
     if (humanSignal()) invalidateImport('Spelläget kan indikera ett pågående parti mot en människa.');
     publishState();
+    document.dispatchEvent(new Event('mp-learning-data'));
+  });
+  function removeSavedReport() {
+    if (!reportId) return true;
+    try {
+      const entries = JSON.parse(global.localStorage.getItem(reportKey) || '[]');
+      global.localStorage.setItem(reportKey, JSON.stringify(entries.filter(entry => entry.id !== reportId)));
+      reportId = '';
+      return true;
+    } catch { return false; }
+  }
+  $('reset-mode-report').addEventListener('click', () => {
+    const removed = removeSavedReport();
+    reported = '';
+    report.reset();
+    $('reset-mode-report').hidden = removed;
+    reportStatus.textContent = removed ? 'Din rapport har återställts. Extern källa ej verifierad.' :
+      'Rapporten återställdes för läskällan. Webbläsaren kunde inte radera den sparade rapporten.';
+    publishState();
+    document.dispatchEvent(new Event('mp-learning-data'));
   });
   const codes = { wk: ['white', 'king'], wq: ['white', 'queen'], wr: ['white', 'rook'], wb: ['white', 'bishop'], wn: ['white', 'knight'], wp: ['white', 'pawn'], bk: ['black', 'king'], bq: ['black', 'queen'], br: ['black', 'rook'], bb: ['black', 'bishop'], bn: ['black', 'knight'], bp: ['black', 'pawn'] };
   const typeCodes = { king: 'k', queen: 'q', rook: 'r', bishop: 'b', knight: 'n', pawn: 'p' };
@@ -529,6 +564,21 @@ const { modeLabels, createModeReader } = await import('./game-mode.mjs' + new UR
     selectedSquare = '';
     editor.hidden = true;
   });
+  $('coach-square-context').addEventListener('click', () => {
+    const cell = latestSquares.find(item => item.square === selectedSquare);
+    if (!cell) return;
+    const label = piece => piece ? optionsLabel(piece) : null;
+    const manual = corrections.get(cell.square)?.value;
+    const score = value => Number.isFinite(value) ? Number(value.toFixed(3)) : null;
+    const detail = { square: cell.square, model: actualModel, proposed: label(cell.piece),
+      alternativeTemplate: label(cell.templatePiece) || cell.candidates?.[1]?.label || null,
+      cnnAlternative: label(cell.cnnAlternative), cnnAlternativeScore: score(cell.cnnAlternativeScore),
+      cnnScore: score(cell.cnnScore), imageMatch: score(cell.matchScore), margin: score(cell.marginScore),
+      occupancyScore: score(cell.sample?.occupancy), uncertain: cell.uncertain,
+      manual: manual === 'empty' ? 'Tom' : label(correctionPiece(manual)), rules: rulesStatus.textContent };
+    global.openChessCoach();
+    document.dispatchEvent(new CustomEvent('mp-coach-square', { detail }));
+  });
   transferStart.addEventListener('click', () => {
     if (!global.confirm('Ersätta den avlästa ställningen och eventuella korrigeringar med vanlig startställning?')) return;
     corrections.clear();
@@ -546,6 +596,7 @@ const { modeLabels, createModeReader } = await import('./game-mode.mjs' + new UR
   function updateLearningStatus() {
     $('learn-status').textContent = global.CorrectionLearning.count() + ' lokalt sparade exempel.';
     updateEditor();
+    document.dispatchEvent(new Event('mp-learning-data'));
   }
   $('learn-corrections').addEventListener('change', updateLearningStatus);
   $('forget-corrections').addEventListener('click', () => {

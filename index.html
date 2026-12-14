@@ -23,6 +23,7 @@
         <a class="nav-link" href="#traning" data-route="training"><span>♟</span> Träningsanalys <span class="nav-arrow">↗</span></a>
         <a class="nav-link" href="#screen-reading" data-route="reader"><span>▧</span> Skärmläsning <span class="soon-tag">NY</span></a>
         <a class="nav-link" href="#manipulated-gpt" data-route="gpt"><span>♞</span> Manipulated GPT</a>
+        <a class="nav-link" href="#learning-center" data-route="learning"><span>▤</span> Learning Center</a>
       </nav>
       <div class="sidebar-bottom">
         <div class="sidebar-note"><span class="status-dot"></span><span>Din träning, i din takt.</span></div>
@@ -43,6 +44,7 @@
           <a href="#traning" data-route="training">Träning</a>
           <a href="#screen-reading" data-route="reader">Skärmläsning</a>
           <a href="#manipulated-gpt" data-route="gpt">Manipulated GPT</a>
+          <a href="#learning-center" data-route="learning">Learning Center</a>
           <a href="#installningar" data-route="settings">Inställningar</a>
         </nav>
 
@@ -98,12 +100,14 @@
           <section class="scan-results" aria-labelledby="reader-mode-heading">
             <h2 id="reader-mode-heading">Spellägesigenkänning</h2>
             <p id="reader-mode-estimate" class="scan-caveat" role="status">Okänt spelläge. Väntar på en träningsbild.</p>
+            <p id="reader-mode-history" class="scan-caveat" hidden></p>
             <p class="scan-caveat">Extern källa ej verifierad. Ställningen måste granskas och överföras manuellt.</p>
             <button type="button" class="secondary-button" id="report-mode" aria-expanded="false" aria-controls="mode-report">Fel spelläge?</button>
             <form id="mode-report" hidden>
               <label>Faktiskt spelläge <select id="reported-mode" class="secondary-button" required><option value="">Välj</option></select></label>
               <label class="fairplay-check"><input id="save-mode-report" type="checkbox"> Spara rapporten i den här webbläsaren</label>
               <button type="submit" class="secondary-button">Rapportera</button>
+              <button type="button" class="secondary-button" id="reset-mode-report" hidden>Återställ rapport</button>
             </form>
             <p id="mode-report-status" class="scan-caveat" role="status" hidden></p>
           </section>
@@ -133,6 +137,7 @@
               <p id="square-details" class="scan-caveat"></p>
               <label>Ändra vald ruta <select id="square-piece" class="secondary-button"></select></label>
               <button id="close-square-editor" type="button" class="secondary-button">Stäng rutdetaljer</button>
+              <button id="coach-square-context" type="button" class="secondary-button">Förklara avläsningen i chatten</button>
             </div>
             <p class="scan-caveat">Gul kant visar bildosäkerhet. Blå kant visar en manuell korrigering. En prick visar ett obekräftat förslag. Ett frågetecken betyder att rutan saknar ett pjäsförslag.</p>
             <p class="reader-status" id="rule-status" role="status">Regelkontroll väntar på en identifierad position.</p>
@@ -259,27 +264,95 @@
         <header class="destination-topbar"><button class="back-button" type="button" data-route="home"><span aria-hidden="true">←</span> Tillbaka</button><span class="topbar-context">TRÄNING <span class="crumb">/</span> MANIPULATED GPT</span></header>
         <div class="destination-content">
           <h1 id="gpt-title">Manipulated <span>GPT.</span></h1>
-          <p class="analysis-intro">Gå igenom en träningsställning med chess.js och Stockfish. Du kan använda det egna brädet eller en manuellt granskad import.</p>
-          <div class="analysis-panel coach-panel">
-            <p id="coach-source"></p>
-            <details class="session-position"><summary>Ställning (FEN)</summary><code id="coach-fen"></code></details>
-            <div class="analysis-actions">
-              <button type="button" class="primary-button" id="coach-analyze">Analysera ställningen</button>
-              <button type="button" class="secondary-button" id="coach-exercise">Öva på draget</button>
+          <p class="analysis-intro">Fråga om schack på svenska. Bifoga en granskad ställning om du vill att Stockfish ska kontrollera dragen.</p>
+          <div class="reader-controls" aria-label="Träningsassistent">
+            <button type="button" class="secondary-button" data-coach-view="chat" aria-pressed="true">Chatt</button>
+            <button type="button" class="secondary-button" data-coach-view="exercises" aria-pressed="false">Dragövningar</button>
+            <button type="button" class="secondary-button" data-coach-view="memory" aria-pressed="false">AI-minne</button>
+          </div>
+          <section class="coach-layout" id="coach-chat" aria-label="Chatt">
+            <aside class="analysis-panel coach-history" aria-label="Konversationshistorik">
+              <button type="button" class="secondary-button" id="coach-new">Ny konversation</button>
+              <div id="coach-threads"></div>
+            </aside>
+            <div class="analysis-panel coach-chat">
+              <details class="session-position">
+                <summary>Modellinställningar</summary>
+                <label>Språkmodell <select id="coach-provider" class="secondary-button">
+                  <option value="wasm">Qwen2.5 0.5B · CPU (WASM)</option>
+                  <option value="webgpu">Qwen2.5 0.5B · WebGPU</option>
+                  <option value="prompt">Webbläsarens Prompt API</option>
+                </select></label>
+                <button type="button" class="secondary-button" id="coach-load">Ladda vald modell</button>
+                <p class="fen-help">Qwen hämtar cirka 800 MB från Hugging Face och kör lokalt. Räkna med flera GB ledigt minne. WebGPU kräver en kompatibel grafikdrivrutin. CPU-läget kan vara långsamt.</p>
+                <progress id="coach-progress" max="100" aria-label="Modellnedladdning" hidden></progress>
+              </details>
+              <p id="coach-model-status" class="fen-help" role="status">Ingen språkmodell laddad.</p>
+              <p class="fen-help">Språkmodellen är experimentell. Kontrollera konkreta drag och värderingar mot underlaget från Stockfish.</p>
+              <div id="coach-messages" class="coach-messages" role="log" aria-label="Meddelanden"></div>
+              <p id="coach-context" class="fen-help" hidden></p>
+              <form id="coach-form" class="coach-form">
+                <label for="coach-question">Din fråga</label>
+                <textarea id="coach-question" rows="3" maxlength="2000" required placeholder="Till exempel: Varför utvecklar man springarna tidigt?"></textarea>
+                <div class="reader-controls">
+                  <button type="submit" class="primary-button" id="coach-send">Skicka</button>
+                  <button type="button" class="secondary-button" id="coach-stop" disabled>Avbryt</button>
+                  <button type="button" class="secondary-button" id="coach-analyze-position">Visa Stockfish-underlag</button>
+                  <label><input type="checkbox" id="coach-use-position"> Bifoga aktuell träningsställning</label>
+                </div>
+              </form>
+              <p id="coach-chat-status" class="reader-status" role="status"></p>
+              <details id="coach-evidence" class="session-position" hidden><summary>Schackfakta och bifogade rutdata för senaste svaret</summary><ul id="coach-facts"></ul></details>
             </div>
-            <p id="coach-status" role="status"></p>
-            <form id="coach-answer" hidden>
-              <label for="coach-move">Ditt drag (t.ex. e2e4 eller e4)</label>
-              <input id="coach-move" class="secondary-button" maxlength="12" required autocomplete="off">
-              <button class="secondary-button" type="submit">Kontrollera drag</button>
+          </section>
+          <section class="analysis-panel coach-panel" id="coach-exercises" hidden>
+            <h2>Dragövningar</h2>
+            <div class="reader-controls">
+              <label>Område <select id="exercise-topic" class="secondary-button"><option value="opening">Öppning</option><option value="tactics">Taktik</option><option value="endgame">Slutspel</option></select></label>
+              <label>Svårighet <select id="exercise-level" class="secondary-button"><option value="beginner">Nybörjare</option><option value="intermediate">Medel</option><option value="advanced">Avancerad</option></select></label>
+              <button type="button" class="secondary-button" id="exercise-next">Nästa ställning</button>
+            </div>
+            <p id="exercise-goal"></p>
+            <div id="exercise-board" class="exercise-board" role="group" aria-label="Övningsbräde"></div>
+            <div class="reader-controls">
+              <label>Promotion <select id="exercise-promotion" class="secondary-button"><option value="q">Dam</option><option value="r">Torn</option><option value="b">Löpare</option><option value="n">Springare</option></select></label>
+              <button type="button" class="secondary-button" id="exercise-hint">Ledtråd</button>
+              <button type="button" class="secondary-button" id="exercise-retry">Försök igen</button>
+              <button type="button" class="secondary-button" id="exercise-remember" hidden>Spara som återkommande misstag</button>
+            </div>
+            <p id="exercise-feedback" class="reader-status" role="status"></p>
+          </section>
+          <section class="analysis-panel coach-panel" id="coach-memory" hidden>
+            <h2>AI-minne</h2>
+            <form id="coach-memory-form" class="coach-form">
+              <label>Förklaringsnivå <select id="coach-level" class="secondary-button"><option value="beginner">Nybörjare</option><option value="intermediate">Medel</option><option value="advanced">Avancerad</option></select></label>
+              <label>Träningsmål <textarea id="coach-goals" rows="2" maxlength="500"></textarea></label>
+              <label>Bekräftade återkommande misstag <textarea id="coach-mistakes" rows="2" maxlength="500"></textarea></label>
+              <label><input type="checkbox" id="coach-save-history" checked> Spara chatthistorik på den här enheten</label>
+              <label><input type="checkbox" id="coach-use-history"> Använd relevanta ämnen från tidigare konversationer i nya svar</label>
+              <div class="reader-controls"><button type="submit" class="primary-button">Spara minne</button><button type="button" class="secondary-button" id="coach-clear-memory">Radera AI-minnet</button></div>
             </form>
-            <div id="coach-result" hidden>
-              <h2>Verifierade schackfakta</h2>
-              <ul id="coach-facts"></ul>
-              <button type="button" class="secondary-button" id="coach-explain">Förklara med lokal språkmodell</button>
-              <p id="coach-language" class="fen-help">Tillgängligt om webbläsaren har en färdiginstallerad lokal modell.</p>
-              <p id="coach-explanation" hidden></p>
+            <p id="coach-memory-status" role="status"></p>
+          </section>
+        </div>
+      </section>
+      <section class="view destination-view" data-view="learning" id="learning-center" aria-labelledby="learning-title" hidden>
+        <header class="destination-topbar"><button class="back-button" type="button" data-route="home">← Tillbaka</button><span class="topbar-context">TRÄNING / LEARNING CENTER</span></header>
+        <div class="destination-content">
+          <h1 id="learning-title">Learning <span>Center.</span></h1>
+          <div class="analysis-panel coach-panel">
+            <h2>Lokal träningsdata</h2>
+            <dl class="learning-stats" id="learning-stats"></dl>
+            <div class="reader-controls">
+              <button type="button" class="secondary-button" id="learning-export">Exportera referenser</button>
+              <label>Importera referenser <input type="file" id="learning-import" accept="application/json,.json"></label>
+              <button type="button" class="secondary-button" id="learning-clear">Radera referenser</button>
             </div>
+            <p id="learning-status" role="status"></p>
+            <h2>Bekräftade felklassificeringar</h2><ul id="learning-errors"></ul>
+            <h2>Sparade spellägesrapporter</h2><ul id="learning-reports"></ul>
+            <h2>Modelltest från 4.1</h2>
+            <p>25 utvecklingsbilder, 544 pjäsrutor. V4B hade 544 rätt och V3B hade 531 rätt. Båda hade 0 upptagenhetsfel. Bilderna har använts i utvecklingen.</p>
           </div>
         </div>
       </section>

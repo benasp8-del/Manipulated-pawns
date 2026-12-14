@@ -57,6 +57,18 @@ Spellägesigenkänningen använder lokal OCR i en worker. Den läser text utanf�
 
 **Spara bekräftade korrigeringar** är frivilligt. När en regelkontrollerad position överförs sparar webbläsaren silhuett, ljushet, etikett och pjäsplacering för de korrigerade rutorna med upptagenhetsdata. Nära referenser från tre olika granskade ställningar måste stödja samma etikett för att den ska föreslås i rutdetaljerna. Referenserna uppdaterar lokala förslag och skrivs aldrig in i CNN-vikterna. Knappen **Rensa träningsreferenser** tar bort dem. Testa minnet med `node tests/correction-learning.mjs`.
 
-**Manipulated GPT** tar den senaste FEN-ställningen på träningsbrädet, kontrollerar den med chess.js och använder lokal Stockfish för analys och dragövningar. En pågående analyssession pausas om tränaren behöver motorn. Den kan återupptas i analysfönstret. Knappen för språkmodell använder den lokala Prompt API-modellen om webbläsaren rapporterar att modellen är färdiginstallerad. Den skickar bara verifierade schackfakta till modellen. Den initierar ingen nedladdning. Grundtränaren fungerar utan språkmodellen.
+**Manipulated GPT** erbjuder lokal chatt, dragövningar och ett redigerbart lokalt minne. Öppna **Modellinställningar** och ladda Qwen2.5 0.5B via WASM eller WebGPU. Qwen hämtar cirka 800 MB från Hugging Face på begäran och kör i en lokal worker. Chattmeddelanden och ställningar skickas inte till modellarkivet. Prompt API kan väljas när webbläsaren har en färdiginstallerad modell med svenskt stöd. Dragövningarna använder chess.js och Stockfish även utan språkmodell. Stockfish kontrollerar också valfria ställningar i chatten. Den riktiga motoranalysen visas separat från den experimentella språkmodellen.
+
+**Learning Center** visar lokal träningsdata, kända utvecklingsresultat och spellägesrapporter. Referensfiler innehåller etiketter, silhuettmasker och godkända pjäsplaceringar. Import lägger till validerade referenser lokalt. Chatthistorik och träningspreferenser redigeras och raderas i GPT-fliken **AI-minne**.
+
+### Modellval i 4.2
+
+| Alternativ | Nedladdning och körning | Språk och verifiering |
+|---|---|---|
+| [Qwen2.5 0.5B Instruct i ONNX](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct) | 786 MB vikter (q4). Transformers.js kör med WASM eller WebGPU. Räkna med flera GB tillgängligt minne. | Flerspråkig, Apache-2.0. Generering verifierades i båda lägena på Windows. Litet språktest visade svenska men otillförlitliga schackförklaringar. |
+| [SmolLM2 360M Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct/tree/main/onnx) | 388 MB vikter (q4). ONNX-export finns för Transformers.js. | Engelska är huvudspråket. Apache-2.0. Jämförd via modellkort, utan egen inferensmätning. |
+| [WebLLM med Qwen2.5 0.5B](https://webllm.mlc.ai/models/) | Alternativ körmiljö med WebGPU. WebLLM anger cirka 945 MB grafikminne för q4f16-varianten. | Samma flerspråkiga basmodell. Ingen WASM-reserv i WebLLM. Jämförd via dokumentationen. |
+
+WASM körs i en tråd. WebGPU kräver stöd och en tillgänglig adapter. Minne och kvalificerad svensk svarskvalitet på fysisk Chromebook har inte verifierats.
 
 Se [V4-rapporten](ml-prototype/V4-REPORT.md) för reproduktion, mätvärden och utvärderingens begränsningar.

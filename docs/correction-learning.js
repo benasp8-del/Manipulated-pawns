@@ -3,6 +3,7 @@
   const key = 'mp-confirmed-corrections-v1';
   const limit = 300;
   const validLabel = /^(?:[wb][kqrbnp]|empty)$/;
+  const validGroup = /^(?:[prnbqkPRNBQK1-8]+\/){7}[prnbqkPRNBQK1-8]+$/;
   let examples = [];
   try {
     const saved = JSON.parse(localStorage.getItem(key) || '[]');
@@ -37,7 +38,9 @@
         const sample = feature(observed);
         if (!sample || !validLabel.test(label)) continue;
         if (examples.some(item => item.label === label && item.group === group && similarity(item, sample) >= .96)) continue;
-        examples.push({ ...sample, label, group });
+        const type = { king:'k', queen:'q', rook:'r', bishop:'b', knight:'n', pawn:'p' }[observed.piece?.type];
+        const proposed = type ? observed.piece.color[0] + type : null;
+        examples.push({ ...sample, label, group, proposed });
       }
       examples = examples.slice(-limit);
       save();
@@ -56,6 +59,32 @@
       return sources.size >= 3 ? { label, support: sources.size } : null;
     },
     count: () => examples.length,
+    corrections() {
+      return examples.filter(item => validLabel.test(item.proposed || '') && item.proposed !== item.label)
+        .map(({ proposed, label }) => ({ proposed, label }));
+    },
+    export() { return { format: 'mp-correction-references', version: 1, examples: structuredClone(examples) }; },
+    import(data) {
+      if (data?.format !== 'mp-correction-references' || data.version !== 1 ||
+          !Array.isArray(data.examples) || data.examples.length > limit) throw Error('Ogiltigt referensformat.');
+      const incoming = data.examples.map(item => {
+        if (!item || typeof item.label !== 'string' || !validLabel.test(item.label) ||
+            typeof item.mask !== 'string' || !/^[01]{1,2048}$/.test(item.mask) ||
+            !Number.isFinite(item.tone) || item.tone < 0 || item.tone > 1 ||
+            typeof item.group !== 'string' || item.group.length > 71 || !validGroup.test(item.group) ||
+            (item.proposed != null && (typeof item.proposed !== 'string' || !validLabel.test(item.proposed)))) {
+          throw Error('En referens innehåller ogiltiga värden.');
+        }
+        return { label: item.label, mask: item.mask, tone: item.tone, group: item.group, proposed: item.proposed || null };
+      });
+      for (const item of incoming) {
+        if (!examples.some(old => old.label === item.label && old.group === item.group && similarity(old, item) >= .96)) {
+          examples.push(item);
+        }
+      }
+      examples = examples.slice(-limit);
+      return save();
+    },
     clear() { examples = []; return save(); },
   };
 }(window));

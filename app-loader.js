@@ -12,6 +12,8 @@ try {
 await import('./correction-learning.js' + release);
 await import('./engine-controller.js' + release);
 await import('./training-session.js' + release);
+await import('./learning-center.mjs' + release);
 await import('./screen-reader.js' + release);
 await import('./chess-coach.js' + release);
+await import('./coach-exercises.mjs' + release);
 await import('./app.js' + release);

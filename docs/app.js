@@ -2,7 +2,7 @@
   'use strict';
 
   const views = Array.from(document.querySelectorAll('[data-view]'));
-  const routeHashes = { home: '#hem', reader: '#screen-reading', training: '#traning', gpt: '#manipulated-gpt', settings: '#installningar' };
+  const routeHashes = { home: '#hem', reader: '#screen-reading', training: '#traning', gpt: '#manipulated-gpt', learning: '#learning-center', settings: '#installningar' };
   const storageKey = 'manipulated-pawns-settings';
   const defaults = { highContrast: false, reduceMotion: false };
   const settings = loadSettings();
@@ -48,7 +48,7 @@
   function renderRoute(route) {
     if (!Object.hasOwn(routeHashes, route)) route = 'home';
     currentRoute = route;
-    if (!['reader', 'training', 'gpt'].includes(route)) window.stopScreenReader?.();
+    if (!['reader', 'training', 'gpt', 'learning'].includes(route)) window.stopScreenReader?.();
     views.forEach(view => {
       const visible = view.dataset.view === route;
       view.hidden = !visible;

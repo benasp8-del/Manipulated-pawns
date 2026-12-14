@@ -68,7 +68,30 @@
 .coach-panel li { margin-block: 6px; }
 .coach-panel input { max-width: 100%; }
 .coach-panel .session-position { margin-block: 12px; }
-.coach-panel #coach-status { color: var(--accent); }
+.coach-layout { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: 14px; align-items: start; max-width: 1050px; }
+.coach-layout[hidden] { display: none; }
+.coach-history, .coach-chat { min-width: 0; }
+.coach-history #coach-threads { display: grid; gap: 6px; margin-top: 12px; max-height: 48vh; overflow-y: auto; }
+.coach-history #coach-threads > div { display: flex; gap: 5px; }
+.coach-history #coach-threads > div > :first-child { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+[data-coach-view][aria-pressed="true"], #coach-threads [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.coach-messages { display: grid; align-content: start; gap: 12px; min-height: 190px; max-height: min(52vh, 550px); overflow-y: auto; margin: 12px 0; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.coach-messages article { max-width: min(90%, 65ch); padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); overflow-wrap: anywhere; }
+.coach-messages article[data-role="user"] { justify-self: end; background: var(--accent-dark); }
+.coach-messages article strong { color: var(--accent); font-size: .78rem; }
+.coach-messages article p { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.55; }
+.coach-form { display: grid; gap: 8px; }
+.coach-form textarea { width: 100%; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical; font: inherit; }
+.coach-form label { max-width: 100%; }
+#coach-progress { display: block; width: min(100%, 16rem); margin-block: 8px; accent-color: var(--accent); }
+#coach-progress[hidden] { display: none; }
+.exercise-board { display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); width: min(100%, 480px); aspect-ratio: 1; margin-block: 12px; }
+.learning-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 14px; }
+.learning-stats dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 1080px) {
+  .coach-layout { grid-template-columns: minmax(0, 1fr); }
+  .coach-history #coach-threads { max-height: 145px; }
+}
 #session-fallback { margin-top: 16px; }
 #promotion-controls[hidden] { display: none; }
 .analysis-square { position: relative; padding: 0; border: 0; cursor: pointer; touch-action: manipulation; }
