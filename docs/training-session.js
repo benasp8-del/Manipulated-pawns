@@ -118,7 +118,7 @@
   function update() {
     const current = session;
     if (!current) return;
-    const stale = source === 'import' ? window.trainingImportWarning() : '';
+    const stale = window.trainingImportWarning();
     const stateKey = JSON.stringify([current.waiting, current.paused, source, fen.value.trim().replace(/\s+/g, ' '), stale]);
     if (current.stateKey === stateKey) return;
     current.stateKey = stateKey;
@@ -158,7 +158,7 @@
       showProgress('Ogiltig ställning. ' + error.message, 'error');
       return;
     }
-    const exactFen = chess.fen({ forceEnpassantSquare: true });
+    const exactFen = fen.value.trim().replace(/\s+/g, ' ');
     find('fen').textContent = exactFen;
     find('summary').textContent = 'Du spelar ' + color(current.side).toLowerCase() + '. ' + color(chess.turn()) + ' vid draget.';
     if (stale) {

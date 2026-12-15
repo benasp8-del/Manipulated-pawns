@@ -45,6 +45,14 @@ Träningsanalysen använder den lokalt paketerade Stockfish.js 19.0.2 lite singl
 
 Automatisk orientering och klassificering kan missa pjäser vid exempelvis animationer, markeringar eller skymda rutor. Granska och bekräfta brädet, välj vem som är vid draget och ange kända FEN-uppgifter. **Analysera granskad ställning** skickar en fryst kopia till analyssessionen och lämnar skärmdelningen aktiv. FEN kan också redigeras direkt på träningssidan. Standardvärdena vid överföring ger en ny träningsställning utan rockadrätt eller en passant och med halvdrags- och hel­dragsräknarna 0 och 1.
 
+### Följ Chess.coms analysbräde
+
+1. Dela fliken med Chess.coms analysbräde. Godkänn en startpunkt med alla sex FEN-fält. Du kan också importera en FEN eller PGN under **Träningsanalys**. En godkänd import används som startpunkt när pjäsplaceringen matchar det delade brädet.
+2. Spela ett drag i taget på analysbrädet. Manipulated Pawns jämför hela den nya pjäsplaceringen med de lagliga dragen från startpunkten. Vid en entydig matchning förbereder appen sida vid draget, rockadrättigheter, en passant och dragräknare.
+3. Granska brädet och klicka på **Godkänn och analysera**. Samma analyssession används. Skärmdelningen fortsätter och tidigare resultat rensas när brädet ändras.
+
+Om flera drag har hoppats över, eller om pjäserna inte kan läsas pålitligt, kan du korrigera rutorna eller godkänna en ny fullständig FEN. Varje extern ställning kräver godkännande. Chess.coms dokumenterade [PubAPI](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it) ger ingen verifierad åtkomst till det aktuella analysbrädet. [Analysbrädets FEN- och PGN-funktioner](https://support.chess.com/en/articles/8583825-how-do-i-use-the-analysis-board) kan användas för manuell import och för att ange känd historik.
+
 ## Regressionstest
 
 Kör `node tests/vision-regression.mjs`. Testet genererar lokala syntetiska bräden och rapporterar rätt, fel, missade och osäkra pjäser i startställning, mittspel, en ställning med många slagna pjäser och en kung i schack. Det verifierar också regelmotorn för lagliga/omöjliga drag samt slag, rockad, promotion och en passant. Syntetiska resultat bekräftar algoritmens grundflöde men ersätter inte validering mot skärmbilder från faktiska Chess.com-teman.

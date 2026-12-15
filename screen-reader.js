@@ -1,4 +1,5 @@
 const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mjs' + new URL(import.meta.url).search);
+const { prepareNextPosition } = await import('./reader-position.mjs' + new URL(import.meta.url).search);
 
 (function (global) {
   'use strict';
@@ -19,6 +20,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
   const method = $('reader-method');
   const transfer = $('analysis-transfer'), transferStatus = $('transfer-status');
   const transferStart = $('transfer-start-position'), send = $('send-to-session'), importStatus = $('reader-import-status');
+  const nextStatus = $('reader-next-status'), nextDetails = $('reader-next-details'), nextFen = $('reader-next-fen'), nextSend = $('reader-next-send');
   const [startPlacement, startTurn, , startEnPassant, startHalfmove, startFullmove] = new global.Chess().fen().split(' ');
   let approvedPlacement = '';
   let localImage = null, busy = false, revision = 0, queued = false, reviewBlocked = false;
@@ -26,6 +28,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
   let lastCnnFrame = null;
   let correctionFrame;
   let followedFrame = null, frozenFrame = null, actualModel = '', following = false, frozenFromImage = false;
+  let anchorFen = '', notationAnchor = '', nextProposal = null, previousProposal = null;
   let estimate = { mode: 'unknown', reason: 'Väntar på en träningsbild.' }, reported = '', recognizing = false;
   let observations, reportId = '', successfulOcr, reportSaveFailed = false;
   const reportKey = 'mp-gmd-reports-v1';
@@ -39,11 +42,16 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       observations = trackMode(observations, result);
       if (result.mode !== 'unknown') successfulOcr = { mode: result.mode, time: new Date() };
     }
-    if (humanSignal()) invalidateImport('Spelläget kan indikera ett pågående parti mot en människa.');
+    if (humanSignal()) blockHumanSource();
     publishState();
   });
 
   function humanSignal() { return estimate.mode === 'human' || observations?.confirmed === 'human' || reported === 'human'; }
+  function blockHumanSource() {
+    invalidateImport('Spelläget kan indikera ett pågående parti mot en människa.');
+    clearNext('Överföring stoppad. Källan kan visa ett pågående parti mot en människa.');
+    lastCnnFrame = null;
+  }
   function publishState() {
     const reading = frozen ? 'Fryst för granskning' : stream ? 'Skärmdelning pågår' :
       localImage ? 'Lokal träningsbild' : 'Ingen läskälla aktiv';
@@ -65,7 +73,8 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       model: actualModel || (experimental.checked ? 'CNN ' + cnnVersion.value + ' (vald)' : 'Mallar (valda)'),
       reading, mode: [mode, history, reported && 'Din rapport: ' + modeLabels[reported] + '.'].filter(Boolean).join(' '),
       verification: 'Extern källa ej verifierad.',
-      review: frozen ? 'Pjäsplaceringen är granskad. FEN behöver bekräftas.' :
+      review: nextProposal ? 'Ny FEN förberedd. Väntar på ditt godkännande.' :
+        frozen ? 'Pjäsplaceringen är granskad. FEN behöver bekräftas.' :
         stream || localImage ? 'Nästa avläsning kräver manuell granskning.' : '',
     };
     const key = JSON.stringify(detail);
@@ -101,8 +110,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     if (squares.some(cell => {
       const before = followedFrame.cells.get(cell.square);
       return !before || before.occupied !== cell.occupied ||
-        before.piece && cell.piece && pieceKey(before.piece) !== pieceKey(cell.piece) &&
-          !before.uncertain && !cell.uncertain && !sameSquare(before, cell);
+        before.piece && cell.piece && pieceKey(before.piece) !== pieceKey(cell.piece) && !sameSquare(before, cell);
     })) invalidateImport('Det delade brädet har ändrats. Granska och överför den nya ställningen.');
   }
   reportButton.addEventListener('click', () => {
@@ -133,7 +141,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     reportStatus.textContent = 'Din rapport: ' + modeLabels[reported] + '. ' + message + ' Extern källa ej verifierad.';
     reportStatus.hidden = false;
     $('reset-mode-report').hidden = false;
-    if (humanSignal()) invalidateImport('Spelläget kan indikera ett pågående parti mot en människa.');
+    if (humanSignal()) blockHumanSource();
     publishState();
     document.dispatchEvent(new Event('mp-learning-data'));
   });
@@ -154,6 +162,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     $('reset-mode-report').hidden = removed;
     reportStatus.textContent = removed ? 'Din rapport har återställts. Extern källa ej verifierad.' :
       'Rapporten återställdes för läskällan. Webbläsaren kunde inte radera den sparade rapporten.';
+    lastCnnFrame = null;
     publishState();
     document.dispatchEvent(new Event('mp-learning-data'));
   });
@@ -219,6 +228,65 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       const piece = correctionPiece(corrections.get(cell.square).value);
       return { ...cell, piece, occupied: Boolean(piece), uncertain: false };
     });
+  }
+  function showNext(message, proposal = null) {
+    nextProposal = proposal;
+    if (nextStatus.textContent !== message) nextStatus.textContent = message;
+    nextDetails.hidden = nextSend.hidden = !proposal;
+    const fen = proposal?.fen || '';
+    if (nextFen.textContent !== fen) nextFen.textContent = fen;
+  }
+  function clearNext(message = 'Godkänn först en ställning med fullständig FEN.') {
+    previousProposal = null;
+    showNext(message);
+  }
+  function clearAnchor() {
+    anchorFen = notationAnchor = '';
+    clearNext();
+  }
+  function updateNext(cells, placement = global.PositionRules.placementOf(cells.map(cell =>
+    ({ ...cell, uncertain: cell.occupied && !cell.piece })))) {
+    if (!stream?.active || stream.getVideoTracks()[0]?.muted || frozen || !ack.checked || humanSignal()) {
+      clearNext(humanSignal() ? 'Överföring stoppad. Källan kan visa ett pågående parti mot en människa.' :
+        'Starta skärmdelning och godkänn en ställning med fullständig FEN.');
+      return;
+    }
+    if (reviewBlocked || pendingPositionKey || !placement.valid || !lastBoard?.orientation) {
+      clearNext('Väntar på en läsbar ställning. Kontrollera brädets riktning och rutorna med frågetecken.');
+      return;
+    }
+    if (notationAnchor && placement.placement === notationAnchor.split(' ')[0]) {
+      anchorFen = notationAnchor;
+      notationAnchor = '';
+      // The exact approved notation matches the displayed placement.
+      followedFrame = correctionFrame;
+      following = Boolean(followedFrame);
+    }
+    if (!anchorFen) {
+      clearNext(notationAnchor ? 'Visa samma ställning som i den godkända FEN- eller PGN-importen för att använda dess historik.' :
+        'Godkänn först en ställning med fullständig FEN.');
+      return;
+    }
+    const previous = previousProposal;
+    const candidate = previous?.placement === placement.placement ? previous :
+      { placement: placement.placement, ...prepareNextPosition(global.PositionRules.readAnalysis, anchorFen, placement.placement) };
+    previousProposal = candidate;
+    if (candidate.state === 'same') {
+      showNext('Brädet matchar senast godkända ställning. Väntar på nästa drag.');
+      return;
+    }
+    if (candidate.state !== 'ready') {
+      showNext('Den avlästa ställningen motsvarar inget entydigt nästa drag. Korrigera rutorna eller godkänn en ny fullständig FEN.');
+      return;
+    }
+    invalidateImport('En ny ställning har avlästs. Granska den innan analysen fortsätter.');
+    if (previous !== candidate) {
+      showNext('Kontrollerar att nästa ställning ligger kvar …');
+      lastCnnFrame = null;
+      return;
+    }
+    showNext('Möjligt drag ' + candidate.move + ' (' + candidate.from + ' → ' + candidate.to +
+      '). FEN-uppgifterna följer från senast godkända ställning. Granska brädet innan du skickar.', candidate);
   }
   function updateEditor() {
     if (!selectedSquare) return;
@@ -299,6 +367,8 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       (!reviewBlocked && placement.placement === startPlacement ? ' Pjäsplaceringen matchar startställningen.' : '');
     const reliable = experimental.checked || (lastBoard?.score >= 34 && lastBoard.orientationConfidence >= .5);
     confirmBoard.disabled = !reliable || reviewBlocked || Boolean(pendingPositionKey);
+    if (reliable) updateNext(effective, placement);
+    else clearNext('Väntar på ett tydligt bräde och en bekräftad riktning.');
     return checked;
   }
   function freezeReview(placement, watchSource = true) {
@@ -306,6 +376,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     frozenFrame = watchSource && stream && correctionFrame ? correctionFrame : null;
     frozenFromImage = Boolean(watchSource && localImage);
     frozen = true;
+    clearNext('Ställningen är fryst för manuell FEN-granskning.');
     revision++;
     queued = false;
     global.clearTimeout(timer);
@@ -439,6 +510,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
         }
         renderSquares(latestSquares);
       } else {
+        clearNext('Inget läsbart bräde i den delade bilden.');
         approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor();
         squareControls.clear(); list.replaceChildren();
         updateEditor();
@@ -454,6 +526,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       say(result.warning, 'warning');
     } catch (error) {
       if (current === revision) {
+        clearNext('Avläsningen misslyckades.');
         invalidateImport('Den delade ställningen gick inte längre att läsa.');
         reconcileCorrections([]);
         approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor();
@@ -486,7 +559,10 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     method.textContent = board ? 'Använd metod: mallbaserad avläsning.' : 'Mallbaserad avläsning väntar på ett tydligt bräde.';
     actualModel = board ? 'Mallar' : '';
     publishState();
-    if (!board) checkFollowedFrame([]);
+    if (!board) {
+      checkFollowedFrame([]);
+      clearNext('Inget läsbart bräde i den delade bilden.');
+    }
     if (!board) { latestSquares = []; confirmBoard.disabled = true; list.hidden = true; updateEditor(); confidence.textContent = 'Osäker'; summary.textContent = 'Inget tydligt 8×8-bräde hittades. Dela en större vy med så lite annat rutmönster som möjligt.'; rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.'; say('Skärmen delas. Letar efter ett tydligt schackbräde …', 'warning'); }
     else {
       const squares = global.BoardVision.analyzeSquares(image, board, templates);
@@ -498,6 +574,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       const checked = renderSquares(squares);
       if (changedPosition && checked.valid && checked.advanced) {
         positionKey = signature(squares, board.orientation); pendingPositionKey = ''; pendingPositionFrames = 0;
+        renderSquares(squares);
       }
       const orientationUncertain = Number.isFinite(board.orientationConfidence) && board.orientationConfidence < .5;
       const uncertain = board.score < 34 || orientationUncertain || squares.some(cell => cell.uncertain);
@@ -534,6 +611,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       say('Välj ett webbläsarfönster, en flik eller en skärm i delningsdialogen …');
       stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 6, max: 10 } }, audio: false });
       invalidateImport('En ny läskälla har valts. Granska den nya ställningen.');
+      clearAnchor();
       localImage?.close(); localImage = null; file.value = '';
       resetMode();
       resetReview();
@@ -542,7 +620,19 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       await video.play();
       const track = stream.getVideoTracks()[0];
       track.addEventListener('ended', stopShare, { once: true });
-      track.addEventListener('mute', () => invalidateImport('Den delade bilden är inte längre tillgänglig.'));
+      track.addEventListener('mute', () => {
+        invalidateImport('Den delade bilden är inte längre tillgänglig.');
+        clearNext('Den delade bilden är inte tillgänglig.');
+        lastCnnFrame = null;
+        publishState();
+      });
+      track.addEventListener('capturehandlechange', () => {
+        invalidateImport('Den delade fliken har bytts. Godkänn en ny fullständig ställning.');
+        clearAnchor();
+        resetMode();
+        resetReview();
+        rereadNow();
+      });
       controls(); publishState();
       say('Skärmen delas lokalt. Ingen bild skickas till en extern tjänst.', 'success');
       scan();
@@ -550,6 +640,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     catch (error) { if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; controls(); say(error.name === 'NotAllowedError' ? 'Skärmdelningen avbröts eller nekades.' : 'Kunde inte starta skärmdelning: ' + (error.message || error.name), 'warning'); }
   }
   function resetReview({ keepCorrections = false } = {}) {
+    clearNext();
     waitingMethod();
     approvedPlacement = ''; transfer.hidden = true; confirmBoard.disabled = true; list.hidden = true; updateEditor(); transfer.reset(); transferStatus.textContent = '';
     frozenFrame = null;
@@ -563,7 +654,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     rulesStatus.textContent = 'Regelkontroll väntar på en identifierad position.';
     publishState();
   }
-  function stopShare() { invalidateImport('Skärmdelningen har stoppats. Överför en ny granskad ställning för att fortsätta.'); if (timer) global.clearTimeout(timer); timer = 0; if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; localImage?.close(); localImage = null; direction.value = ''; file.value = ''; lastImage = null; lastBoard = null; resetMode(); resetReview(); document.querySelectorAll('input[name="player-side"]').forEach(input => { input.checked = false; }); ack.checked = false; video.srcObject = null; preview.hidden = true; controls(); if (status.dataset.kind !== 'error') say('Skärmdelningen är stoppad. Välj färg igen för en ny analys.'); }
+  function stopShare() { invalidateImport('Skärmdelningen har stoppats. Överför en ny granskad ställning för att fortsätta.'); clearAnchor(); if (timer) global.clearTimeout(timer); timer = 0; if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; localImage?.close(); localImage = null; direction.value = ''; file.value = ''; lastImage = null; lastBoard = null; resetMode(); resetReview(); document.querySelectorAll('input[name="player-side"]').forEach(input => { input.checked = false; }); ack.checked = false; video.srcObject = null; preview.hidden = true; controls(); if (status.dataset.kind !== 'error') say('Skärmdelningen är stoppad. Välj färg igen för en ny analys.'); }
   picker.addEventListener('change', () => {
     const observed = latestSquares.find(cell => cell.square === selectedSquare);
     if (frozen || !observed) return;
@@ -617,6 +708,35 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     if (!cleared) $('learn-status').textContent = 'Minnet rensades för sessionen. Webbläsaren nekade åtkomst till sparade data.';
   });
   updateLearningStatus();
+  function rememberTransfer(fen, frame, fromImage) {
+    if (frame) { anchorFen = fen; notationAnchor = ''; }
+    else clearAnchor();
+    followedFrame = frame;
+    following = Boolean(frame) || fromImage;
+    previousProposal = null;
+  }
+  function learn(placement) {
+    if (!$('learn-corrections').checked) return;
+    global.CorrectionLearning.learn(corrections.values(), placement);
+    updateLearningStatus();
+  }
+  nextSend.addEventListener('click', async () => {
+    const proposal = nextProposal;
+    if (sending || !proposal || !stream?.active || stream.getVideoTracks()[0]?.muted || !ack.checked || humanSignal()) return;
+    sending = true;
+    try {
+      const active = global.trainingSession.active || await global.trainingSession.startFromReader();
+      if (!active) throw Error('Välj träningsfärg och starta analysfönstret igen.');
+      if (proposal !== nextProposal || !stream?.active || stream.getVideoTracks()[0]?.muted || !ack.checked || humanSignal()) return;
+      global.loadTrainingFen(proposal.fen);
+      rememberTransfer(proposal.fen, correctionFrame, false);
+      learn(proposal.placement);
+      showNext('Godkänd ställning skickad. Väntar på nästa drag.');
+      publishState();
+    } catch (error) {
+      showNext('Ställningen kunde inte överföras. ' + error.message, proposal === nextProposal ? proposal : null);
+    } finally { sending = false; }
+  });
   transfer.addEventListener('submit', async event => {
     event.preventDefault();
     if (sending) return;
@@ -629,30 +749,23 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
       const fen = [approvedPlacement, options.get('turn'), castling, options.get('enPassant').trim(),
         options.get('halfmove'), options.get('fullmove')].join(' ');
       global.PositionRules.readAnalysis(fen);
-      const learn = () => {
-        if (!$('learn-corrections').checked) return;
-        global.CorrectionLearning.learn(corrections.values(), approvedPlacement);
-        updateLearningStatus();
-      };
       if (event.submitter?.id !== 'open-in-training') {
         const confirmedRevision = revision;
         sending = true;
         const active = global.trainingSession.active || await global.trainingSession.startFromReader();
         if (confirmedRevision !== revision || !ack.checked || humanSignal()) return;
         if (!active) throw new Error($('reader-session-status').textContent || 'Vänta tills den pågående analysen är klar och försök igen.');
-        followedFrame = frozenFrame;
-        following = Boolean(followedFrame) || frozenFromImage;
         global.loadTrainingFen(fen);
-        learn();
+        rememberTransfer(fen, frozenFrame, frozenFromImage);
+        learn(approvedPlacement);
         rereadNow();
         importStatus.hidden = false;
         importStatus.textContent = stream
           ? 'Granskad ställning skickad. Skärmdelningen fortsätter och nästa ställning kan granskas.'
           : 'Granskad ställning skickad till analyssessionen.';
       } else {
-        followedFrame = frozenFrame;
-        following = Boolean(followedFrame) || frozenFromImage;
-        learn();
+        rememberTransfer(fen, frozenFrame, frozenFromImage);
+        learn(approvedPlacement);
         global.openTrainingPosition(fen);
         if (stream) rereadNow();
       }
@@ -664,11 +777,22 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     }
   });
   document.addEventListener('mp-training-position', event => {
-    if (event.detail.source !== 'import') { following = false; followedFrame = null; }
+    if (event.detail.source === 'import') return;
+    following = false; followedFrame = null;
+    clearAnchor();
+    if (stream && ['pgn', 'notation'].includes(event.detail.source)) {
+      notationAnchor = $('analysis-fen').value;
+      lastCnnFrame = null;
+      updateNext(effectiveCells(latestSquares));
+    }
   });
   ack.addEventListener('change', () => {
-    if (!ack.checked) invalidateImport('Bekräftelsen för träningsanvändning har tagits bort.');
+    if (!ack.checked) {
+      invalidateImport('Bekräftelsen för träningsanvändning har tagits bort.');
+      clearAnchor();
+    }
   });
+  $('reader-notation-link').addEventListener('click', () => { $('notation-panel').open = true; });
   document.addEventListener('mp-session-state', () => {
     send.textContent = global.trainingSession.active ? 'Skicka till analyssession' : 'Analysera granskad ställning';
     importStatus.hidden = true;

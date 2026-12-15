@@ -91,6 +91,8 @@
 .notation-import { margin-block: 0 16px; }
 .notation-import summary { cursor: pointer; font-weight: 700; }
 .notation-import code, .session-pv { overflow-wrap: anywhere; }
+#reader-next-fen { overflow-wrap: anywhere; }
+#reader-next-send[hidden] { display: none; }
 .session-pv { font: .82rem/1.6 var(--mono); }
 @media (max-width: 1080px) {
   .coach-layout { grid-template-columns: minmax(0, 1fr); }

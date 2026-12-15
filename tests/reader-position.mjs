@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { Chess } from '../chess.js';
+import { prepareNextPosition } from '../reader-position.mjs';
+
+globalThis.window = { Chess };
+await import('../position-rules.js');
+const read = window.PositionRules.readAnalysis;
+const prepare = (fen, placement) => prepareNextPosition(read, fen, placement);
+const matches = (fen, san, fields) => {
+  const game = new Chess(fen);
+  const move = game.move(san);
+  const result = prepare(fen, game.fen().split(' ')[0]);
+  assert.equal(result.state, 'ready');
+  assert.equal(result.move, move.san);
+  assert.equal(result.fen.split(' ').slice(1).join(' '), fields);
+};
+const start = new Chess().fen();
+matches(start, 'e4', 'b KQkq e3 0 1');
+matches('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1', 'c5', 'w KQkq c6 0 2');
+matches('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 4 7', 'O-O', 'b kq - 5 7');
+matches('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 4 7', 'Rxa8+', 'b Kk - 0 7');
+matches('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 3', 'exd6', 'b - - 0 3');
+matches('7k/P7/8/8/8/8/8/4K3 w - - 12 20', 'a8=N', 'b - - 0 20');
+assert.equal(prepare(start, start.split(' ')[0]).state, 'same');
+const jump = new Chess();
+jump.move('e4');
+jump.move('e5');
+assert.equal(prepare(start, jump.fen().split(' ')[0]).state, 'unmatched');
+assert.equal(prepare(start, '8/8/8/8/8/8/8/8').state, 'unmatched');
+console.log('PASS förberedd FEN: sidbyte, räknare, rockad, slag, promotion, en passant och avvisat flerdragshopp.');

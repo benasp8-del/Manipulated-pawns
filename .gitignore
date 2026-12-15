@@ -26,6 +26,7 @@
 !/chess-coach.js
 !/game-mode.mjs
 !/notation-import.mjs
+!/reader-position.mjs
 !/coach-worker.mjs
 !/coach-memory.mjs
 !/coach-models.mjs
@@ -68,6 +69,7 @@
 !/tests/correction-learning.mjs
 !/tests/game-mode.mjs
 !/tests/notation-import.mjs
+!/tests/reader-position.mjs
 !/tests/coach-models.mjs
 !/vendor/
 /vendor/*
@@ -137,6 +139,7 @@
 !/docs/chess-coach.js
 !/docs/game-mode.mjs
 !/docs/notation-import.mjs
+!/docs/reader-position.mjs
 !/docs/coach-worker.mjs
 !/docs/coach-memory.mjs
 !/docs/coach-models.mjs
