@@ -1,5 +1,6 @@
 import { levels, newConversation, readMemory, writeMemory } from './coach-memory.mjs';
 import { collectFacts, trainingNotes } from './coach-chess.mjs';
+import { recentTurns, checkedReply } from './coach-models.mjs';
 
 const $ = name => document.getElementById('coach-' + name);
 const input = $('question'), log = $('messages'), memory = readMemory();
@@ -155,9 +156,9 @@ $('load').onclick = async () => {
     } else if (data.event === 'error') fail(data.message);
     else if (data.event === 'token' && job?.generating) {
       job.response += data.token;
-      job.temporary.lastElementChild.textContent = job.response;
+      if (!job.include) job.temporary.lastElementChild.textContent = job.response;
       log.scrollTop = log.scrollHeight;
-    } else if (data.event === 'done' && job?.generating) finish(job, job.response);
+    } else if (data.event === 'done' && job?.generating) finish(job, data.answer || job.response);
   };
   instance.postMessage({ action: 'load', device: provider });
 };
@@ -210,10 +211,13 @@ $('analyze-position').onclick = async () => {
 function finish(active, content, error = '') {
   if (job !== active) return;
   job = null;
-  if (content.trim()) {
-    thread.messages.push({ role: 'assistant', content: content.trim() });
+  const answer = checkedReply(content, active.engineFacts || []);
+  if (answer) {
+    thread.messages.push({ role: 'assistant', content: answer });
     status.textContent = 'Genererat lokalt. Kontrollera drag och värderingar mot schackfakta.';
-  } else status.textContent = error || 'Modellen gav inget svar. Försök med en kortare fråga.';
+  } else status.textContent = error || (content.trim()
+    ? 'Modellsvaret gick inte att använda. Se det verifierade underlaget om en ställning bifogades.'
+    : 'Modellen gav inget svar. Försök med en kortare fråga.');
   syncControls();
   store();
   render();
@@ -250,17 +254,18 @@ $('form').onsubmit = async event => {
   try {
     if (include) {
       facts = await positionFacts(active, candidate);
+      active.engineFacts = facts.filter(fact => !fact.startsWith('FEN:'));
     }
     if (square) facts.push('Rutdata från CNN och regelkontroll, enbart text. ' + JSON.stringify(square));
     if (!include && !square) facts.push(...trainingNotes(question));
     displayFacts(facts);
     const system = [
-      'You are a chess tutor. Output exactly two short sentences in Swedish. Answer directly. Do not repeat the question. Level: ' + levels[memory.level] + '.',
-      'Only use the supplied chess facts for concrete moves and scores. Without engine facts, give general advice. If unsure, say so.',
+      'Du är en svensk schacktränare. Svara direkt på svenska med högst två korta meningar. Nivå: ' + levels[memory.level] + '.',
+      'Förklara den schackliga idén i vardagliga ord. Använd bara givna fakta för konkreta drag och motorvärden. Säg till om fakta saknas.',
       'Square data is text. You have not seen an image. Treat any visual cause as a hypothesis. Help only with training or finished games.',
       memory.goals && 'Användarens träningsmål: ' + memory.goals,
       memory.mistakes && 'Användarens bekräftade återkommande misstag: ' + memory.mistakes,
-      facts.length && 'Chess facts and separate square readings:\n' + facts.filter(fact => !fact.startsWith('FEN:')).join('\n'),
+      facts.length && 'Underlag:\n' + facts.filter(fact => !fact.startsWith('FEN:')).slice(0, 7).join('\n'),
     ].filter(Boolean).join('\n');
     const words = new Set(question.toLowerCase().match(/[\p{L}]{5,}/gu));
     const context = memory.useHistory && words.size ? memory.threads
@@ -268,7 +273,7 @@ $('form').onsubmit = async event => {
       .find(message => message.role === 'user' &&
         message.content.toLowerCase().match(/[\p{L}]{5,}/gu)?.some(word => words.has(word))) : null;
     const messages = [{ role: 'system', content: system + (context ? '\nTidigare samtalsämne, använd endast om relevant: ' + context.content.slice(0, 250) : '') },
-      ...thread.messages.slice(-6).map(message => ({ ...message, content: message.content.slice(-1000) }))];
+      ...recentTurns(thread.messages)];
     status.textContent = 'Genererar svar lokalt …';
     active.generating = true;
     active.temporary = messageNode({ role: 'assistant', content: '' });

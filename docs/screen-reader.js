@@ -27,7 +27,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
   let correctionFrame;
   let followedFrame = null, frozenFrame = null, actualModel = '', following = false, frozenFromImage = false;
   let estimate = { mode: 'unknown', reason: 'Väntar på en träningsbild.' }, reported = '', recognizing = false;
-  let observations, reportId = '';
+  let observations, reportId = '', successfulOcr, reportSaveFailed = false;
   const reportKey = 'mp-gmd-reports-v1';
   let previousState = '';
   const report = $('mode-report'), reportStatus = $('mode-report-status'), reportButton = $('report-mode');
@@ -37,6 +37,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     if (!recognizing) {
       estimate = result;
       observations = trackMode(observations, result);
+      if (result.mode !== 'unknown') successfulOcr = { mode: result.mode, time: new Date() };
     }
     if (humanSignal()) invalidateImport('Spelläget kan indikera ett pågående parti mot en människa.');
     publishState();
@@ -46,14 +47,20 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
   function publishState() {
     const reading = frozen ? 'Fryst för granskning' : stream ? 'Skärmdelning pågår' :
       localImage ? 'Lokal träningsbild' : 'Ingen läskälla aktiv';
-    const mode = 'Senaste OCR: ' + modeLabels[estimate.mode] + '. ' + estimate.reason +
+    const mode = (observations?.pending ? 'Osäker. Senaste avläsningen föreslog ' + modeLabels[estimate.mode].toLowerCase() : modeLabels[estimate.mode]) + '. ' + estimate.reason +
       (recognizing ? ' Läser text lokalt …' : '');
     const history = observations?.confirmed && observations.confirmed !== estimate.mode
       ? 'Tidigare observation: ' + modeLabels[observations.confirmed] + '. Aktuellt läge är osäkert.'
       : '';
     if ($('reader-mode-estimate').textContent !== mode) $('reader-mode-estimate').textContent = mode;
-    $('reader-mode-history').hidden = !history;
-    $('reader-mode-history').textContent = history;
+    $('reader-mode-history').textContent = successfulOcr ? modeLabels[successfulOcr.mode] + ' · ' +
+      successfulOcr.time.toLocaleTimeString('sv-SE') + (estimate.mode === 'unknown' ? ' · tidigare observation' : '') +
+      (observations?.pending ? ' · föregående stabila observation: ' + modeLabels[observations.confirmed] : '') :
+      'Ingen observation ännu.';
+    $('reader-mode-reported').textContent = reported ? modeLabels[reported] : 'Ingen rapport.';
+    $('reader-mode-saved').textContent = reportSaveFailed ? 'Webbläsaren kunde inte uppdatera den lokala lagringen.' :
+      reportId ? 'Rapport sparad i den här webbläsaren.' :
+      reported ? 'Rapporten gäller bara under sessionen.' : 'Ingen rapport sparad för källan.';
     const detail = {
       model: actualModel || (experimental.checked ? 'CNN ' + cnnVersion.value + ' (vald)' : 'Mallar (valda)'),
       reading, mode: [mode, history, reported && 'Din rapport: ' + modeLabels[reported] + '.'].filter(Boolean).join(' '),
@@ -70,6 +77,8 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
   function resetMode() {
     reported = '';
     reportId = '';
+    successfulOcr = undefined;
+    reportSaveFailed = false;
     observations = undefined;
     report.reset();
     $('reset-mode-report').hidden = true;
@@ -106,7 +115,8 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
     reported = $('reported-mode').value;
     if (!Object.hasOwn(modeLabels, reported)) return;
     let message = 'Sparad för läskällan under sessionen.';
-    removeSavedReport();
+    const cleared = removeSavedReport();
+    reportSaveFailed = !cleared;
     if ($('save-mode-report').checked) {
       try {
         const id = global.crypto.randomUUID();
@@ -116,6 +126,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
         reportId = id;
         message = 'Rapporten sparades i den här webbläsaren.';
       } catch {
+        reportSaveFailed = true;
         message = 'Rapporten gäller under sessionen. Webbläsaren kunde inte spara den.';
       }
     }
@@ -137,6 +148,7 @@ const { modeLabels, createModeReader, trackMode } = await import('./game-mode.mj
   }
   $('reset-mode-report').addEventListener('click', () => {
     const removed = removeSavedReport();
+    reportSaveFailed = !removed;
     reported = '';
     report.reset();
     $('reset-mode-report').hidden = removed;

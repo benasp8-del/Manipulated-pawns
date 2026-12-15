@@ -88,6 +88,10 @@
 .exercise-board { display: grid; grid-template: repeat(8, minmax(0, 1fr)) / repeat(8, minmax(0, 1fr)); width: min(100%, 480px); aspect-ratio: 1; margin-block: 12px; }
 .learning-stats { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 14px; }
 .learning-stats dd { margin: 0; overflow-wrap: anywhere; }
+.notation-import { margin-block: 0 16px; }
+.notation-import summary { cursor: pointer; font-weight: 700; }
+.notation-import code, .session-pv { overflow-wrap: anywhere; }
+.session-pv { font: .82rem/1.6 var(--mono); }
 @media (max-width: 1080px) {
   .coach-layout { grid-template-columns: minmax(0, 1fr); }
   .coach-history #coach-threads { max-height: 145px; }

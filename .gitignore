@@ -3,6 +3,7 @@
 !/.gitignore
 !/AGENTS.md
 !/README.md
+!/RELEASE-4.3.md
 !/CHESS_JS_LICENSE.txt
 !/STOCKFISH_NOTICES.md
 !/build-pages.mjs
@@ -24,8 +25,10 @@
 !/correction-learning.js
 !/chess-coach.js
 !/game-mode.mjs
+!/notation-import.mjs
 !/coach-worker.mjs
 !/coach-memory.mjs
+!/coach-models.mjs
 !/coach-chess.mjs
 !/coach-exercises.mjs
 !/learning-center.mjs
@@ -64,6 +67,8 @@
 !/tests/vision-regression.mjs
 !/tests/correction-learning.mjs
 !/tests/game-mode.mjs
+!/tests/notation-import.mjs
+!/tests/coach-models.mjs
 !/vendor/
 /vendor/*
 !/vendor/fonts/
@@ -131,8 +136,10 @@
 !/docs/correction-learning.js
 !/docs/chess-coach.js
 !/docs/game-mode.mjs
+!/docs/notation-import.mjs
 !/docs/coach-worker.mjs
 !/docs/coach-memory.mjs
+!/docs/coach-models.mjs
 !/docs/coach-chess.mjs
 !/docs/coach-exercises.mjs
 !/docs/learning-center.mjs

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { Chess } from '../chess.js';
+import { readNotation } from '../notation-import.mjs';
+
+globalThis.window = { Chess };
+await import('../position-rules.js');
+const read = text => readNotation(text, Chess, window.PositionRules.readAnalysis);
+const start = new Chess().fen();
+assert.equal(read(start).positions[0].fen, start);
+const pgn = '[Event "Training"]\n[Result "*"]\n\n1. e4 a6 2. e5 d5 {en passant} 3. exd6 *';
+const imported = read(pgn);
+assert.equal(imported.positions.length, 6);
+assert.equal(imported.positions[4].fen.split(' ')[3], 'd6');
+assert.equal(new Chess(imported.positions[5].fen).get('d6').color, 'w');
+assert.equal(imported.positions[4].label, '2… d5');
+assert.equal(read('1. e4 (1. d4 d5) e5 2. Nf3 *').positions.length, 4);
+assert.throws(() => read('1. e5 *'), /PGN/);
+assert.throws(() => read('8/8/8/8/8/8/8/8 w - - 0 1'));
+assert.throws(() => read('1. e4 *\n[Event "Other"]\n\n1. d4 *'));
+const blackStart = '4k3/8/8/8/8/8/3P4/4K3 b - - 0 7';
+assert.equal(read('[SetUp "1"]\n[FEN "' + blackStart + '"]\n\n7... Kd7 *').positions[1].label, '7… Kd7');
+console.log('PASS FEN/PGN: regelkontroll, start-FEN, huvudlinje, dragval, en passant och avvisade fel.');

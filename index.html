@@ -99,16 +99,20 @@
           <p id="reader-method" class="scan-caveat" role="status">Vald metod: CNN V4B. Väntar på avläsning.</p>
           <section class="scan-results" aria-labelledby="reader-mode-heading">
             <h2 id="reader-mode-heading">Spellägesigenkänning</h2>
-            <p id="reader-mode-estimate" class="scan-caveat" role="status">Okänt spelläge. Väntar på en träningsbild.</p>
-            <p id="reader-mode-history" class="scan-caveat" hidden></p>
-            <p class="scan-caveat">Extern källa ej verifierad. Ställningen måste granskas och överföras manuellt.</p>
+            <dl class="learning-stats">
+              <dt>Automatisk uppskattning</dt><dd id="reader-mode-estimate" role="status">Okänt spelläge.</dd>
+              <dt>Senaste lyckade OCR-avläsning</dt><dd id="reader-mode-history">Ingen observation ännu.</dd>
+              <dt>Din rapport</dt><dd id="reader-mode-reported">Ingen rapport.</dd>
+              <dt>Lokal lagring</dt><dd id="reader-mode-saved">Ingen rapport sparad för källan.</dd>
+              <dt>Verifieringsstatus</dt><dd>Extern källa ej verifierad. Manuell granskning och överföring krävs.</dd>
+            </dl>
             <button type="button" class="secondary-button" id="report-mode" aria-expanded="false" aria-controls="mode-report">Fel spelläge?</button>
             <form id="mode-report" hidden>
               <label>Faktiskt spelläge <select id="reported-mode" class="secondary-button" required><option value="">Välj</option></select></label>
               <label class="fairplay-check"><input id="save-mode-report" type="checkbox"> Spara rapporten i den här webbläsaren</label>
               <button type="submit" class="secondary-button">Rapportera</button>
-              <button type="button" class="secondary-button" id="reset-mode-report" hidden>Återställ rapport</button>
             </form>
+            <button type="button" class="secondary-button" id="reset-mode-report" hidden>Återställ rapport</button>
             <p id="mode-report-status" class="scan-caveat" role="status" hidden></p>
           </section>
           <div id="experimental-controls">
@@ -178,6 +182,21 @@
           <p class="eyebrow"><span class="eyebrow-line"></span> TRÄNINGSYTA</p>
           <h1 id="training-title">Tränings<span>analys.</span></h1>
           <p class="analysis-intro">Testa Stockfish lokalt med en FEN-ställning. Det här tillfälliga testbrädet är fristående från skärmläsningen; det ändrar inte hur Chess.com-positioner läses av.</p>
+          <details class="analysis-panel notation-import" id="notation-panel">
+            <summary>Importera FEN eller PGN till analysfönstret</summary>
+            <p class="fen-help">Kopiera en FEN eller hämta PGN via Dela i Chess.coms partigranskning. För PGN väljer du ett halvdrag ur huvudlinjen. Välj träningsfärg och fönsterläge nedan innan du startar en ny session.</p>
+            <form id="notation-form" class="coach-form">
+              <label>FEN eller PGN <textarea id="notation-text" rows="4" maxlength="200000" placeholder="Klistra in notation"></textarea></label>
+              <div class="reader-controls"><button type="submit" class="secondary-button">Granska notation</button><label>Välj PGN- eller FEN-fil <input type="file" id="notation-file" accept=".pgn,.fen,.txt"></label></div>
+            </form>
+            <div id="notation-review" hidden>
+              <label id="notation-pick">Ställning i PGN <select id="notation-position" class="secondary-button"></select></label>
+              <p><code id="notation-fen"></code></p>
+              <label class="fairplay-check"><input id="notation-confirm" type="checkbox"> Jag har granskat ställningen och använder den för träning eller ett avslutat parti.</label>
+              <div class="reader-controls"><button type="button" class="primary-button" id="notation-send">Analysera godkänd ställning</button><button type="button" class="secondary-button" id="notation-board">Ladda på träningsbrädet</button></div>
+            </div>
+            <p id="notation-status" class="reader-status" role="status"></p>
+          </details>
           <div class="fairplay-notice"><strong>Fair play:</strong> använd analys endast på avslutade partier eller mot dator.</div>
           <section class="analysis-panel" aria-labelledby="analysis-test-title">
             <div class="analysis-panel-heading"><div><p class="eyebrow">LOKAL MOTOR</p><h2 id="analysis-test-title">Stockfish analys</h2></div><span class="engine-badge" id="engine-version">Motor laddas vid första analysen</span></div>
@@ -212,6 +231,7 @@
                 <p data-session-mode-label></p>
               </div>
               <p class="session-source" data-session-source></p>
+              <p class="session-source" data-session-connection></p>
               <details class="session-position" open>
                 <summary>Skärmläsning och spelläge</summary>
                 <p data-session-reader></p>
@@ -234,6 +254,7 @@
                   </div>
                   <h3>Alternativa drag</h3>
                   <ol data-session-alternatives></ol>
+                  <h3>Huvudvariant</h3><p class="session-pv" data-session-pv></p>
                 </div>
               </section>
               <details class="session-position"><summary>Analyserad ställning (FEN)</summary><code data-session-fen></code></details>
@@ -278,13 +299,13 @@
             <div class="analysis-panel coach-chat">
               <details class="session-position">
                 <summary>Modellinställningar</summary>
-                <label>Språkmodell <select id="coach-provider" class="secondary-button">
+                <label>Körläge <select id="coach-provider" class="secondary-button">
                   <option value="wasm">Qwen2.5 0.5B · CPU (WASM)</option>
                   <option value="webgpu">Qwen2.5 0.5B · WebGPU</option>
                   <option value="prompt">Webbläsarens Prompt API</option>
                 </select></label>
                 <button type="button" class="secondary-button" id="coach-load">Ladda vald modell</button>
-                <p class="fen-help">Qwen hämtar cirka 800 MB från Hugging Face och kör lokalt. Räkna med flera GB ledigt minne. WebGPU kräver en kompatibel grafikdrivrutin. CPU-läget kan vara långsamt.</p>
+                <p class="fen-help">Qwen hämtar 786 MB modellvikter på begäran och kör lokalt. Räkna med flera GB ledigt minne. WebGPU kräver en kompatibel grafikdrivrutin.</p>
                 <progress id="coach-progress" max="100" aria-label="Modellnedladdning" hidden></progress>
               </details>
               <p id="coach-model-status" class="fen-help" role="status">Ingen språkmodell laddad.</p>

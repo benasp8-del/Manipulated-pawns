@@ -6,7 +6,8 @@
   const promotion = $('promotion-controls');
   const starts = document.querySelectorAll('[data-session-start]');
   const modes = document.querySelectorAll('[data-session-mode]');
-  const sources = { board: 'Eget träningsbräde', fen: 'Manuellt angiven FEN', import: 'Fryst, granskad import från skärmläsningen' };
+  const sources = { board: 'Eget träningsbräde', fen: 'Manuellt angiven FEN', import: 'Fryst, granskad import från skärmläsningen',
+    notation: 'Granskad FEN-import', pgn: 'Granskad PGN-import' };
   let opening = false;
   let source = 'board';
   let game, gameFen, selected, pendingMove, lastMove, session;
@@ -134,19 +135,23 @@
       readerProgress.textContent = text + (current.waiting ? '' : ' ' + find('source').textContent);
     };
     find('result').hidden = true;
-    for (const field of ['best', 'score', 'alternatives']) find(field).replaceChildren();
+    for (const field of ['best', 'score', 'alternatives', 'pv']) find(field).replaceChildren();
     find('meter').value = 0;
     find('fen').textContent = 'Ingen giltig ställning.';
     find('hint').textContent = 'Ledtråden visas när analysen är klar.';
     find('summary').textContent = 'Du spelar ' + color(current.side).toLowerCase() + '.';
     if (current.waiting) {
       find('source').textContent = 'Positionskälla: väntar på granskad import.';
+      find('connection').textContent = 'Ingen automatisk anslutning till en extern analysflik.';
       find('fen').textContent = 'Ingen ställning har överförts.';
       showProgress(current.paused ? 'Pausad.' : 'Väntar på en granskad ställning.', 'waiting');
       return;
     }
     find('source').textContent = 'Positionskälla: ' + sources[source] + '.' +
       (source === 'import' ? ' Gäller senaste överföringen.' : '');
+    find('connection').textContent = source === 'board' || source === 'fen'
+      ? 'Lokal anslutning till träningsbrädet.'
+      : 'Manuell överföring. Nästa externa ställning behöver godkännas.';
     let chess;
     try { chess = position(); }
     catch (error) {
@@ -192,6 +197,12 @@
         item.textContent = 'Inga andra drag returnerades.';
         alternatives.append(item);
       }
+      const replay = new window.Chess(exactFen);
+      find('pv').textContent = line.pv.slice(0, 10).map((uci, index) => {
+        const [,,,,, number] = replay.fen().split(' ');
+        const prefix = replay.turn() === 'w' ? number + '. ' : index === 0 ? number + '… ' : '';
+        return prefix + replay.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san;
+      }).join(' ');
       find('hint').textContent = 'Titta på pjäsen på ' + best.from + ' och vilka rutor den kan nå.';
       showProgress('Analys klar · djup ' + line.depth, 'ready');
       find('result').hidden = false;
@@ -220,7 +231,7 @@
     ].filter(Boolean).join(' · ');
   }
 
-  async function openPanel(display, player, fromReader) {
+  async function openPanel(display, player, fromReader, waitForImport) {
     let popup = null, pip = false, reason = '';
     if (display === 'pip') {
       if (!window.isSecureContext) reason = 'Bild-i-bild kräver en säker webbläsarkontext.';
@@ -255,7 +266,7 @@
     }
     mount.replaceChildren($('session-panel-template').content.cloneNode(true));
     const panel = mount.firstElementChild;
-    const current = { side: player, panel, popup, paused: false, waiting: fromReader };
+    const current = { side: player, panel, popup, paused: false, waiting: fromReader || waitForImport };
     session = current;
     const modeLabel = pip ? 'Bild-i-bild (flytande)' : popup ? 'Vanlig popup (sidofönster)' : 'Integrerad panel';
     if (display === 'popup' && !popup) reason = 'Webbläsaren blockerade popupfönstret.';
@@ -284,7 +295,7 @@
     update();
     if (!popup) panel.querySelector('h2').focus();
   }
-  async function startSession(fromReader, focusExisting = true) {
+  async function startSession(fromReader, focusExisting = true, waitForImport = false) {
     if (opening || [...starts].every(start => start.disabled)) return false;
     if (session?.popup?.closed) end();
     if (session) {
@@ -308,7 +319,7 @@
     opening = true;
     side.disabled = true;
     for (const mode of modes) mode.disabled = true;
-    try { await openPanel(display, player, fromReader); }
+    try { await openPanel(display, player, fromReader, waitForImport); }
     catch (error) {
       showWindowStatus('Analyssessionen kunde inte öppnas. ' + error.message);
     }
@@ -348,6 +359,7 @@
       update();
       return true;
     },
-    startFromReader: () => startSession(true, false)
+    startFromReader: () => startSession(true, false),
+    startImport: () => startSession(false, false, true)
   };
 }());

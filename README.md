@@ -57,7 +57,7 @@ Spellägesigenkänningen använder lokal OCR i en worker. Den läser text utanf�
 
 **Spara bekräftade korrigeringar** är frivilligt. När en regelkontrollerad position överförs sparar webbläsaren silhuett, ljushet, etikett och pjäsplacering för de korrigerade rutorna med upptagenhetsdata. Nära referenser från tre olika granskade ställningar måste stödja samma etikett för att den ska föreslås i rutdetaljerna. Referenserna uppdaterar lokala förslag och skrivs aldrig in i CNN-vikterna. Knappen **Rensa träningsreferenser** tar bort dem. Testa minnet med `node tests/correction-learning.mjs`.
 
-**Manipulated GPT** erbjuder lokal chatt, dragövningar och ett redigerbart lokalt minne. Öppna **Modellinställningar** och ladda Qwen2.5 0.5B via WASM eller WebGPU. Qwen hämtar cirka 800 MB från Hugging Face på begäran och kör i en lokal worker. Chattmeddelanden och ställningar skickas inte till modellarkivet. Prompt API kan väljas när webbläsaren har en färdiginstallerad modell med svenskt stöd. Dragövningarna använder chess.js och Stockfish även utan språkmodell. Stockfish kontrollerar också valfria ställningar i chatten. Den riktiga motoranalysen visas separat från den experimentella språkmodellen.
+**Manipulated GPT** erbjuder lokal chatt, dragövningar och ett redigerbart lokalt minne. I **Modellinställningar** körs Qwen2.5 0.5B (786 MB) med WASM eller WebGPU. Hugging Face levererar vikterna först efter klick på **Ladda vald modell**. Prompt API kan väljas när webbläsaren har en färdiginstallerad modell med svenskt stöd. **Visa Stockfish-underlag** kontrollerar en ställning även utan språkmodell. Konkreta drag och motorvärden i genererade positionssvar jämförs med underlaget före visning. Den kontrollen täcker notation och vissa tal. Den kan missa fel i löptext och påståenden om orsak och verkan.
 
 **Learning Center** visar lokal träningsdata, kända utvecklingsresultat och spellägesrapporter. Referensfiler innehåller etiketter, silhuettmasker och godkända pjäsplaceringar. Import lägger till validerade referenser lokalt. Chatthistorik och träningspreferenser redigeras och raderas i GPT-fliken **AI-minne**.
 
@@ -71,4 +71,4 @@ Spellägesigenkänningen använder lokal OCR i en worker. Den läser text utanf�
 
 WASM körs i en tråd. WebGPU kräver stöd och en tillgänglig adapter. Minne och kvalificerad svensk svarskvalitet på fysisk Chromebook har inte verifierats.
 
-Se [V4-rapporten](ml-prototype/V4-REPORT.md) för reproduktion, mätvärden och utvärderingens begränsningar.
+Se [4.3-testprotokollet](RELEASE-4.3.md) för analysimport och den svenska modelljämförelsen. Se [V4-rapporten](ml-prototype/V4-REPORT.md) för CNN-tester och deras begränsningar.
